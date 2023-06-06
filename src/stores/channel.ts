@@ -2,12 +2,30 @@ import { defineStore } from 'pinia';
 import { useWorkspaceStore } from './workspace';
 import {
   IChannelState,
+  IFitResults,
   IProcess,
   IStackedChannel,
   IStackedChannelBinwise,
   IStackedProcess,
   IWorkspaceState,
 } from 'src/interfaces';
+
+function get_pulleffects(
+  modifier_types: { [key: string]: string },
+  fitresults: IFitResults
+): number {
+  let factor = 1.0;
+  for (const modifier_name in fitresults.labels) {
+    const modifier_type = modifier_types[modifier_name];
+    if (modifier_type === 'undefined') continue;
+    if (modifier_type === 'lumi') continue;
+    if (modifier_type === 'staterror') continue;
+
+    if (modifier_type !== 'normsys') continue;
+    factor = factor * 1.0;
+  }
+  return factor;
+}
 
 export const useChannelStore = function (id: number, channel: string) {
   return defineStore('channel' + id + channel, {
@@ -79,7 +97,7 @@ export const useChannelStore = function (id: number, channel: string) {
         return types;
       },
       normfactor(state) {
-        return (process: IProcess): number => {
+        return (process: IProcess, postfit: boolean): number => {
           let factor = 1.0;
           for (const key in state.workspace_store.normfactors) {
             const normfactor = state.workspace_store.normfactors[key];
@@ -89,14 +107,27 @@ export const useChannelStore = function (id: number, channel: string) {
               })
             )
               continue;
-            factor = factor * normfactor.value;
+            if (!postfit) {
+              factor = factor * normfactor.value;
+            } else {
+              const np_index: number = state.workspace_store.fitresults
+                ? state.workspace_store.fitresults.labels.indexOf(key)
+                : -1;
+              factor =
+                factor *
+                (state.workspace_store.fitresults
+                  ? state.workspace_store.fitresults.bestfit[np_index]
+                  : 1);
+            }
           }
           return factor;
         };
       },
-      yield_of_process(state): (process_name: string) => number {
+      yield_of_process(
+        state
+      ): (process_name: string, postfit: boolean) => number {
         // returns the overall yield of a given process
-        return (process_name: string): number => {
+        return (process_name: string, postfit: boolean): number => {
           const p = state.samples.find((s) => {
             return s.name === process_name;
           });
@@ -104,7 +135,7 @@ export const useChannelStore = function (id: number, channel: string) {
             console.log('Could not find process ' + process_name);
             return 0;
           }
-          return p.data.reduce((pv, cv) => pv + cv, 0) * this.normfactor(p);
+          return p.data.reduce((pv, cv) => pv + cv, 0) * this.normfactor(p, postfit);
         };
       },
       stacked_data(): IStackedChannel {
@@ -115,7 +146,7 @@ export const useChannelStore = function (id: number, channel: string) {
         for (const process_name of this.workspace_store.process_names) {
           const process = {} as IStackedProcess;
           process.name = process_name;
-          const yields = this.yield_of_process(process_name);
+          const yields = this.yield_of_process(process_name, false);
           process.low = previous_high;
           process.high = previous_high + yields;
           processes.push(process);
@@ -159,7 +190,8 @@ export const useChannelStore = function (id: number, channel: string) {
               process.high = previous_high;
             } else {
               process.high =
-                previous_high + sample.data[i_bin] * this.normfactor(sample);
+                previous_high +
+                sample.data[i_bin] * this.normfactor(sample, false);
             }
             processes.push(process);
             previous_high = process.high;

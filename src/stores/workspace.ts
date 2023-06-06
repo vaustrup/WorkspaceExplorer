@@ -25,6 +25,7 @@ export const useWorkspaceStore = function (id: number) {
         fitresults: {} as IFitResults,
         fitted: false as boolean,
         fitting: false as boolean,
+        nps: {} as IFitResults,
         result_id: '',
         channels: [] as IChannel[],
       } as IWorkspaceState),
@@ -50,12 +51,10 @@ export const useWorkspaceStore = function (id: number) {
       process_titles(state): { [key: string]: string } {
         const process_titles: { [key: string]: string } = {};
         for (const process_name of this.process_names) {
-          if (process_name in state.process_title_index) {
-            process_titles[process_name] =
-              state.process_title_index[process_name];
-          } else {
-            process_titles[process_name] = process_name;
-          }
+          process_titles[process_name] =
+            process_name in state.process_title_index
+              ? state.process_title_index[process_name]
+              : process_name;
         }
         return process_titles;
       },
@@ -65,7 +64,7 @@ export const useWorkspaceStore = function (id: number) {
           for (const p of c.samples) {
             // set initial yields to zero if key does not exist yet
             process_yields[p.name] =
-              (process_yields[p.name] || 0) + c.yield_of_process(p.name);
+              (process_yields[p.name] || 0) + c.yield_of_process(p.name, false);
           }
         }
         return process_yields;
@@ -103,13 +102,10 @@ export const useWorkspaceStore = function (id: number) {
           process_index++
         ) {
           const process_name = this.process_names[process_index];
-          if (process_name in this.process_color_index) {
-            color_per_process[process_name] =
-              this.process_color_index[process_name];
-          } else {
-            color_per_process[process_name] =
-              color_scheme[process_index % color_scheme.length];
-          }
+          color_per_process[process_name] =
+            process_name in this.process_color_index
+              ? this.process_color_index[process_name]
+              : color_scheme[process_index % color_scheme.length];
         }
         return color_per_process;
       },
@@ -154,6 +150,7 @@ export const useWorkspaceStore = function (id: number) {
         this.fitting = false;
         this.result_id = '';
         this.fitresults = {} as IFitResults;
+        this.nps = {} as IFitResults;
         this.process_title_index = {} as { [key: string]: string };
         this.process_color_index = {} as { [key: string]: string };
         this.download_urls = {} as { [key: string]: string };
@@ -163,6 +160,10 @@ export const useWorkspaceStore = function (id: number) {
         this.channels = [];
       },
       async get_fit_results(): Promise<void> {
+        if (this.fitted) {
+          this.nps.bestfit = [...this.fitresults.bestfit];
+          return;
+        }
         this.fitting = true;
         const url = import.meta.env.BACKEND_URL + '/api/v1/workspace';
         const postRequestOptions = {
@@ -208,6 +209,10 @@ export const useWorkspaceStore = function (id: number) {
                   });
                 } else {
                   this.fitresults = value;
+                  this.nps.bestfit = [...this.fitresults.bestfit];
+                  this.nps.uncertainty = [...this.fitresults.uncertainty];
+                  this.nps.labels = [...this.fitresults.labels];
+                  this.nps.correlations = [...this.fitresults.correlations];
                   this.fitted = true;
                 }
                 this.fitting = false;

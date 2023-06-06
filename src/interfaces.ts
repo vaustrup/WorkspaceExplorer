@@ -50,6 +50,11 @@ export interface IFitResults {
   labels: string[];
 }
 
+export interface INPs {
+  bestfit: number[];
+  labels: string[];
+}
+
 export interface ITaskResults {
   ready: boolean;
   successful: boolean;
@@ -95,7 +100,7 @@ export interface IChannelGetters {
   stacked_data: IStackedChannel;
   normalized_stacked_data: IStackedChannel;
   stacked_data_per_bin: IStackedChannelBinwise;
-  yield_of_process: (process_name: string) => number;
+  yield_of_process: (process_name: string, postfit: boolean) => number;
   title: string;
   modifier_names: string[];
   modifier_types: { [key: string]: { [key: string]: string } };
@@ -147,6 +152,7 @@ export interface IWorkspaceState {
   fitresults: IFitResults;
   fitted: boolean;
   fitting: boolean;
+  nps: IFitResults;
   result_id: string;
   channels: (IChannelState & IChannelGetters & IChannelActions)[];
   normfactors: { [key: string]: INormFactor };
@@ -155,6 +161,7 @@ export interface IWorkspaceState {
 export interface IWorkspaceGetters {
   process_names: string[];
   modifier_names: string[];
+  normfactors: { [key: string]: INormFactor };
 }
 
 export interface IWorkspaceActions {
@@ -185,7 +192,8 @@ export interface IStackedChannelBinwise {
   //               {name: process2, low: low2, high: high2},
   //                ...],
   //              ...
-  //   ]
+  //   ],
+  //   data: data1,
   // }
   name: string;
   content: Array<Array<IStackedProcess>>;

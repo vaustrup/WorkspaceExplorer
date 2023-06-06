@@ -13,27 +13,39 @@ const { highlight, unhighlight, ishighlighted } = useHighlighted();
 const props = defineProps<{
   id: number;
   channel_index: number;
+  postfit: boolean;
 }>();
 
 const workspace_store = useWorkspaceStore(props.id)();
 
+const name = 'stackedchart' + (props.postfit ? 'postfit' : 'prefit');
 const channel = workspace_store.channels[props.channel_index];
 
-const number_of_bins = channel.samples[0].data.length;
+const number_of_bins =
+  workspace_store.workspace.channels[props.channel_index].samples[0].data
+    .length;
 
 const bins = Array.from({ length: number_of_bins }, (_, i) => i);
 
+const stacked_data = computed(() => {
+  return props.postfit
+    ? channel.stacked_data_per_bin
+    : channel.stacked_data_per_bin;
+});
+
 const maximum = computed(() => {
   let max = 0;
-  channel.stacked_data_per_bin.content.forEach((binContent, i_bin) => {
+  stacked_data.value.content.forEach((binContent, i_bin) => {
     const high = binContent[workspace_store.process_names.length - 1].high;
     // data can be missing if the workspace has no observation for this channel
-    max = Math.max(max, high, channel.stacked_data_per_bin.data[i_bin] ?? 0);
+    max = Math.max(max, high, stacked_data.value.data[i_bin] ?? 0);
   });
   return max;
 });
 
-const yscale = linear_scale(0, maximum.value, 0, 300);
+const yscale = computed(() => {
+  return linear_scale(0, maximum.value, 0, 300);
+});
 
 const bin_width = computed(() => {
   const max_width = 1000;
@@ -85,29 +97,32 @@ const y_ticks = computed(() => {
   return ticks;
 });
 
-const y_tick_positions = computed(() =>
-  y_ticks.value.map(tick => -(300 / maximum_normalised.value) * tick)
-);
+const y_tick_positions = computed(() => {
+  const max = maximum_normalised.value;
+  return y_ticks.value.map((tick) => -(300 / max) * tick);
+});
 
-const yaxis_path = axis_path(100, 350, 40, y_tick_positions.value, false, true);
+const yaxis_path = computed(() => {
+  return axis_path(100, 350, 40, y_tick_positions.value, false, true);
+});
 </script>
 
 <template>
-  <div class="stackedchart">
+  <div class="name column">
     <h3
       :style="
         'width: ' +
         (200 + bin_width * number_of_bins) +
         'px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: inline-block;'
       "
-      :title="workspace_store.channels[channel_index].title"
+      :title="channel.title"
     >
-      {{ workspace_store.channels[channel_index].title }}
+      {{ channel.title }}
     </h3>
     <svg
       height="400"
       :width="bin_width * number_of_bins + 300"
-      :id="'svg_stackedchart' + workspace_store.name + channel.name"
+      :id="'svg_' + name + workspace_store.name + channel.name"
     >
       <template v-for="bin in bins" :key="bin">
         <template
@@ -117,15 +132,11 @@ const yaxis_path = axis_path(100, 350, 40, y_tick_positions.value, false, true);
           <rect
             :x="bin_width * bin + 100"
             :width="bin_width"
-            :y="
-              350 -
-              yscale *
-                channel.stacked_data_per_bin.content[bin][process_index].high
-            "
+            :y="350 - yscale * stacked_data.content[bin][process_index].high"
             :height="
               yscale *
-              (channel.stacked_data_per_bin.content[bin][process_index].high -
-                channel.stacked_data_per_bin.content[bin][process_index].low)
+              (stacked_data.content[bin][process_index].high -
+                stacked_data.content[bin][process_index].low)
             "
             :fill="workspace_store.colors[process_name]"
             :class="{
@@ -136,10 +147,10 @@ const yaxis_path = axis_path(100, 350, 40, y_tick_positions.value, false, true);
           />
         </template>
         <DataPoint
-          v-if="channel.stacked_data_per_bin.data[bin] !== undefined"
+          v-if="stacked_data.data[bin] !== undefined"
           :x="bin_width * (bin + 0.5) + 100"
-          :nominal="350 - yscale * channel.stacked_data_per_bin.data[bin]"
-          :uncertainty="yscale * channel.stacked_data_per_bin.data[bin] ** 0.5"
+          :nominal="350 - yscale * stacked_data.data[bin]"
+          :uncertainty="yscale * stacked_data.data[bin] ** 0.5"
         />
       </template>
       <path fill="none" stroke="#000" :d="xaxis_path"></path>
@@ -201,7 +212,7 @@ const yaxis_path = axis_path(100, 350, 40, y_tick_positions.value, false, true);
       />
     </svg>
     <DownloadHelper
-      :svg_id="'stackedchart' + workspace_store.name + channel.name"
+      :svg_id="name + workspace_store.name + channel.name"
       :id="id"
     />
   </div>
