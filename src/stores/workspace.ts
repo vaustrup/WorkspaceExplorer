@@ -112,9 +112,11 @@ export const useWorkspaceStore = function (id: number) {
       modifier_names(): string[] {
         const names = [] as string[];
         for (const channel of this.channels) {
-          names.push(...channel.modifier_names);
+          names.push(
+            ...channel.modifier_names.filter((name) => !names.includes(name))
+          );
         }
-        return [...new Set(names)];
+        return names;
       },
       number_of_processes(): number {
         return this.process_names.length;
