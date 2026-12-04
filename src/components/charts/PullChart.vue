@@ -104,7 +104,6 @@ const xaxis_path = axis_path(
           >
             <title>
               {{
-                'NP' +
                 np +
                 ': ' +
                 round_to_n_digits(
@@ -113,7 +112,7 @@ const xaxis_path = axis_path(
                 ) +
                 ' &#177; ' +
                 round_to_n_digits(
-                  workspace_store.fitresults.uncertainty[np_index] * 1000,
+                  workspace_store.fitresults.uncertainty[np_index],
                   3
                 )
               }}
