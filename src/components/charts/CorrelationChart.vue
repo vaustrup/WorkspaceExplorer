@@ -60,7 +60,7 @@ const correlated_nps = computed(() => {
       }
     }
   }
-  correlated.sort();
+  correlated.sort((a, b) => a - b);
   return correlated;
 });
 
