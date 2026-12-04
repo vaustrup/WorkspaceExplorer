@@ -180,7 +180,7 @@ export const useWorkspaceStore = function (id: number) {
         this.create_channel_stores();
       },
       create_channel_stores(): void {
-        const observations_by_name = new Map(
+        const observations_by_name = new Map<string, number[]>(
           this.workspace.observations.map((o) => [o.name, o.data])
         );
         for (const channel of this.workspace.channels) {

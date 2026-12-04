@@ -61,7 +61,7 @@ const height = computed(() => {
       <g transform="translate(250, 10)">
         <template
           v-for="(channel, channel_index) in workspace_store.channels"
-          :key="'channel' + channel_index.toString"
+          :key="'channel' + channel_index.toString()"
         >
           <rect
             v-for="(process, process_index) in channel.normalized_stacked_data

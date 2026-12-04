@@ -6,6 +6,7 @@ import { check_workspaces_on_HEPdata, load_workspaces_from_HEPdata } from 'src/c
 import type { IAnalysis, IAnalysisOption } from 'src/interfaces';
 
 const storeid_store = useStoreIDStore();
+const checking = computed(() => storeid_store.checking);
 
 const hepdata_id = ref('');
 const analyses = ref<IAnalysis[]>([]);
@@ -95,7 +96,7 @@ async function on_example_click(): Promise<void> {
         >Read from HEPdata
         <q-popup-proxy ref="popup">
           <q-page-container style="padding: 10px">
-            <q-skeleton v-if="storeid_store.checking" height="6em"></q-skeleton>
+            <q-skeleton v-if="checking" height="6em"></q-skeleton>
             <q-option-group
               v-else
               v-model="analyses"

@@ -51,7 +51,7 @@ const height = computed(() => {
             >
               <ProcessListItem
                 v-for="process_name in workspace_store.process_names"
-                :key="process_name.toString"
+                :key="process_name"
                 :id="id"
                 :process_name="process_name"
               />

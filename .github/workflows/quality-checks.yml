@@ -4,10 +4,10 @@ jobs:
   ESlint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '16'
+          node-version: '22'
       - run: npm install
       - run: npx eslint --ext .vue src/components/
       - run: npx eslint --ext .vue src/
