@@ -82,7 +82,8 @@ rect.isnothighlighted {
   transition: fill-opacity 0.5s ease;
 }
 
-path.isnothighlighted {
+path.isnothighlighted,
+circle.isnothighlighted {
   fill-opacity: 0.5;
   transition: fill-opacity 0.5s ease;
 }

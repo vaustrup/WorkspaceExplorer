@@ -61,8 +61,20 @@ function polar_to_cartesian(
 </script>
 
 <template>
+  <!-- an SVG arc with identical start and end points is not drawn,
+       so a slice covering the whole pie is drawn as a circle -->
+  <circle
+    v-if="process.high - process.low >= 99.9999"
+    :cx="radius"
+    :cy="radius"
+    :r="radius"
+    :fill="color"
+    :class="{
+      isnothighlighted: isnothighlighted,
+    }"
+  />
   <path
-    :key="process.name"
+    v-else
     :d="pie_chart_path(process)"
     :fill="color"
     :class="{
