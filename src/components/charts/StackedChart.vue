@@ -27,7 +27,8 @@ const maximum = computed(() => {
   let max = 0;
   channel.stacked_data_per_bin.content.forEach((binContent, i_bin) => {
     const high = binContent[workspace_store.process_names.length - 1].high;
-    max = Math.max(max, high, channel.stacked_data_per_bin.data[i_bin]);
+    // data can be missing if the workspace has no observation for this channel
+    max = Math.max(max, high, channel.stacked_data_per_bin.data[i_bin] ?? 0);
   });
   return max;
 });
@@ -135,6 +136,7 @@ const yaxis_path = axis_path(100, 350, 40, y_tick_positions.value, false, true);
           />
         </template>
         <DataPoint
+          v-if="channel.stacked_data_per_bin.data[bin] !== undefined"
           :x="bin_width * (bin + 0.5) + 100"
           :nominal="350 - yscale * channel.stacked_data_per_bin.data[bin]"
           :uncertainty="yscale * channel.stacked_data_per_bin.data[bin] ** 0.5"

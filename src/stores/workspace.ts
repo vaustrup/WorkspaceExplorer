@@ -180,15 +180,19 @@ export const useWorkspaceStore = function (id: number) {
         this.create_channel_stores();
       },
       create_channel_stores(): void {
-        let channel_index = 0;
+        const observations_by_name = new Map(
+          this.workspace.observations.map((o) => [o.name, o.data])
+        );
         for (const channel of this.workspace.channels) {
           const channel_store = useChannelStore(id, channel.name)();
           channel_store.name = channel.name;
           channel_store.samples = channel.samples;
-          channel_store.observations =
-            this.workspace.observations[channel_index].data;
+          const data = observations_by_name.get(channel.name);
+          if (data === undefined) {
+            console.log('No observation found for channel ' + channel.name);
+          }
+          channel_store.observations = data ?? [];
           this.channels.push(channel_store);
-          channel_index += 1;
         }
       },
       delete_workspace(): void {
