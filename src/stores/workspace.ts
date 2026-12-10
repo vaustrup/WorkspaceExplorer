@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { Notify } from 'quasar';
 import { useStoreIDStore } from 'src/stores/storeid';
 import { useChannelStore } from 'src/stores/channel';
 import {
@@ -10,7 +11,6 @@ import {
   IChannel,
 } from '../interfaces';
 import { color_scheme } from '../utils/colors';
-import { Notify } from 'quasar';
 
 export const useWorkspaceStore = function (id: number) {
   return defineStore('workspace' + id, {
@@ -82,20 +82,15 @@ export const useWorkspaceStore = function (id: number) {
 
         const factors = {} as { [key: string]: INormFactor };
         for (const normfactor_name of normfactor_names) {
+          // parameters at their default settings may be left out of the measurement
           const parameter =
             state.workspace.measurements[0].config.parameters.find((p) => {
               return p.name === normfactor_name;
             });
-          if (!parameter) {
-            console.log(
-              'Could not find normalisation factor with name ' + normfactor_name
-            );
-            continue;
-          }
           factors[normfactor_name] = {
             name: normfactor_name,
-            fixed: parameter.fixed !== undefined && parameter.fixed,
-            value: parameter.inits ? parameter.inits[0] : 1.0,
+            fixed: parameter?.fixed ?? false,
+            value: parameter?.inits?.[0] ?? 1.0,
           };
         }
         return factors;
@@ -130,60 +125,13 @@ export const useWorkspaceStore = function (id: number) {
       },
     },
     actions: {
-      get_file_contents(file: File): Promise<void> {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (reader.result === null) {
-              return;
-            }
-            try {
-              const workspace: IWorkspace = JSON.parse(
-                reader.result.toString()
-              );
-              this.workspace = workspace;
-              this.name = file.name;
-              console.log(this.name);
-            } catch (e) {
-              console.log(e);
-              Notify.create({
-                message:
-                  'Error when parsing workspace. Is this an actual JSON file?',
-                color: 'negative',
-                icon: 'report_problem',
-                position: 'top',
-              });
-              return;
-            }
-            resolve();
-          };
-          reader.onerror = () => {
-            reject();
-          };
-          reader.readAsText(file);
-        });
-      },
-      async load_workspace_from_local_file(file: File): Promise<void> {
-        await this.get_file_contents(file);
-        this.loading = false;
-        this.create_channel_stores();
-      },
-      async load_workspace_from_url(url: string, name?: string): Promise<void> {
-        const response = await (await fetch(url)).json();
-        this.workspace = response;
-        if (name === undefined) {
-          this.name = url;
-        } else {
-          this.name = name;
-        }
-        this.loading = false;
-        this.create_channel_stores();
-      },
-      create_channel_stores(): void {
+      set_workspace(workspace: IWorkspace, name: string): void {
+        this.workspace = workspace;
+        this.name = name;
         const observations_by_name = new Map<string, number[]>(
-          this.workspace.observations.map((o) => [o.name, o.data])
+          workspace.observations.map((o) => [o.name, o.data])
         );
-        for (const channel of this.workspace.channels) {
+        for (const channel of workspace.channels) {
           const channel_store = useChannelStore(id, channel.name)();
           channel_store.name = channel.name;
           channel_store.samples = channel.samples;
@@ -194,6 +142,7 @@ export const useWorkspaceStore = function (id: number) {
           channel_store.observations = data ?? [];
           this.channels.push(channel_store);
         }
+        this.loading = false;
       },
       delete_workspace(): void {
         const storeid = useStoreIDStore();
@@ -215,18 +164,27 @@ export const useWorkspaceStore = function (id: number) {
       },
       async get_fit_results(): Promise<void> {
         this.fitting = true;
-        const url =
-          'https://workspaceexplorerbackend-workspaceexplorerbackend.app.cern.ch/api/v1/workspace';
+        const url = import.meta.env.BACKEND_URL + '/api/v1/workspace';
         const postRequestOptions = {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ workspace: this.workspace }),
         };
-        await fetch(url, postRequestOptions)
-          .then((response) => response.json())
-          .then((data) => {
-            this.result_id = data.result_id;
+        const response = await fetch(url, postRequestOptions);
+        const answer = await response.json().catch(() => ({}));
+        if (!response.ok || answer.result_id === undefined) {
+          Notify.create({
+            message: `The workspace cannot be fitted: ${
+              answer.error ?? 'the fit service did not accept it'
+            }.`,
+            color: 'negative',
+            icon: 'report_problem',
+            position: 'top',
           });
+          this.fitting = false;
+          return;
+        }
+        this.result_id = answer.result_id;
         const getRequestOptions = {
           method: 'GET',
         };
@@ -238,8 +196,20 @@ export const useWorkspaceStore = function (id: number) {
                 .then((response) => response.json())
                 .then((data) => (response_data = data));
               if (response_data.ready) {
-                this.fitresults = response_data.value;
-                this.fitted = true;
+                const value = response_data.value as IFitResults | { error?: string } | null;
+                if (value === null || 'error' in value || !response_data.successful) {
+                  Notify.create({
+                    message: `The fit failed: ${
+                      (value as { error?: string } | null)?.error ?? 'unknown error'
+                    }.`,
+                    color: 'negative',
+                    icon: 'report_problem',
+                    position: 'top',
+                  });
+                } else {
+                  this.fitresults = value;
+                  this.fitted = true;
+                }
                 this.fitting = false;
               } else {
                 return poll();

@@ -14,6 +14,7 @@
     </q-card>
 
     <workspace-overview-list />
+    <patch-selector />
   </q-page>
 </template>
 
@@ -21,26 +22,18 @@
 import WorkspaceLoader from 'components/WorkspaceLoader.vue';
 import WorkspaceList from 'components/WorkspaceList.vue';
 import WorkspaceOverviewList from 'components/WorkspaceOverviewList.vue';
+import PatchSelector from 'components/PatchSelector.vue';
 import { useRoute } from 'vue-router';
-import { check_workspaces_on_HEPdata, load_workspaces_from_HEPdata, load_workspace_from_HEPdata_resource } from 'src/core/hepdata';
+import { choose_resources_from_HEPdata, load_workspace_from_HEPdata_resource } from 'src/core/hepdata';
 import { onMounted } from 'vue';
 
 const route = useRoute();
 
 onMounted(async () => {
-  if (route.query.id) {
-    const analyses = await check_workspaces_on_HEPdata(
-      route.query.id as string
-    );
-    load_workspaces_from_HEPdata(analyses);
-  }
-  else if (route.query.inspire_id) {
-    const analyses = await check_workspaces_on_HEPdata(
-      route.query.inspire_id as string
-    );
-    load_workspaces_from_HEPdata(analyses);
-  }
-  else if (route.query.resource_id) {
+  const inspire_id = route.query.inspire_id ?? route.query.id;
+  if (inspire_id) {
+    await choose_resources_from_HEPdata(inspire_id as string);
+  } else if (route.query.resource_id) {
     load_workspace_from_HEPdata_resource(route.query.resource_id as string);
   }
 });

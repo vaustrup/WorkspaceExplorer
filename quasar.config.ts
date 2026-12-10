@@ -35,6 +35,15 @@ export default defineConfig((ctx) => {
         stores: ctx.appPaths.resolve.src('stores'),
       },
 
+      // base URL of the fit backend, available in the app as
+      // import.meta.env.BACKEND_URL; set BACKEND_URL when building to use another backend
+      defineEnv: {
+        BACKEND_URL: (
+          process.env.BACKEND_URL ||
+          'https://workspaceexplorerbackend-workspaceexplorerbackend.app.cern.ch'
+        ).replace(/\/+$/, ''),
+      },
+
       typescript: {
         // ESLint needs the *.vue shim file to resolve imports of .vue files
         vueShim: true,

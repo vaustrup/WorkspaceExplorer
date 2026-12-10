@@ -1,27 +1,46 @@
-export interface IHEPdataentry {
-  record: { analyses: IHEPdataanalysis[] };
-}
-
 export interface IDOIentry {
   description: string;
   filename: string;
   doi: string;
 }
 
-export interface IHEPdataanalysis {
-  type: string;
-  analysis: string;
+export interface IHEPdataResource {
+  id: string;
   filename: string;
 }
 
-export interface IAnalysis {
+export interface IPatchInfo {
   name: string;
-  url: string;
+  values: Array<number | string>;
 }
 
-export interface IAnalysisOption {
-  label: string;
-  value: IAnalysis;
+export interface IPatchsetInfo {
+  path: string;
+  description: string;
+  // path of the workspace the patchset belongs to, if it was found
+  workspace: string | null;
+  labels: string[];
+  patches: IPatchInfo[];
+}
+
+export interface IResourceContents {
+  workspaces: { path: string }[];
+  patchsets: IPatchsetInfo[];
+}
+
+export interface IPyhfPatchset {
+  metadata: { labels?: string[]; description?: string; [key: string]: unknown };
+  version: string;
+  patches: { metadata: { name: string; values?: number[] }; patch: unknown[] }[];
+}
+
+export interface IPatchRequest {
+  heading: string;
+  title: string;
+  labels: string[];
+  patches: IPatchInfo[];
+  background_label?: string;
+  load: (names: string[], background: boolean) => void;
 }
 
 export interface IFitResults {

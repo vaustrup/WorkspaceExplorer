@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { useStoreIDStore } from 'src/stores/storeid';
-import { Notify, QFile, QPopupProxy } from 'quasar';
-import { check_workspaces_on_HEPdata, load_workspaces_from_HEPdata } from 'src/core/hepdata';
-import type { IAnalysis, IAnalysisOption } from 'src/interfaces';
+import { Notify, QFile } from 'quasar';
+import { choose_resources_from_HEPdata } from 'src/core/hepdata';
 
 const storeid_store = useStoreIDStore();
 const checking = computed(() => storeid_store.checking);
 
 const hepdata_id = ref('');
-const analyses = ref<IAnalysis[]>([]);
-let analyses_to_load = [] as IAnalysisOption[];
 const files = ref();
 const button_is_disabled = computed(() => {
   return hepdata_id.value === '';
@@ -18,13 +15,9 @@ const button_is_disabled = computed(() => {
 
 const file_input = ref<InstanceType<typeof QFile>>();
 
-// we need the ref to the popup proxy element in order to be able
-// to toggle it once the workspaces are loaded
-const popup = ref<InstanceType<typeof QPopupProxy>>();
-
 function on_rejected(): void {
   Notify.create({
-    message: 'Only workspaces in JSON format are allowed.',
+    message: 'Only workspaces and patchsets in JSON format are allowed.',
     color: 'negative',
     icon: 'report_problem',
     position: 'top',
@@ -36,19 +29,9 @@ function get_file(): void {
 }
 
 async function on_click(): Promise<void> {
-  analyses.value = await check_workspaces_on_HEPdata(
-    hepdata_id.value
-  );
-  analyses_to_load = analyses.value.map((analysis) => {
-    return { label: analysis.name, value: analysis };
-  });
-  popup.value?.show();
-}
-
-async function load_workspaces(): Promise<void> {
-  load_workspaces_from_HEPdata(analyses.value);
-  popup.value?.hide();
+  const id = hepdata_id.value;
   hepdata_id.value = '';
+  await choose_resources_from_HEPdata(id);
 }
 
 async function on_example_click(): Promise<void> {
@@ -87,25 +70,16 @@ async function on_example_click(): Promise<void> {
         label="INSPIRE ID of HEPData record"
         type="text"
         v-model="hepdata_id"
-        title="To load all available workspaces from a given HEPData record, enter the corresponding INSPIRE ID. The ID can be read from the URL as 'https://www.hepdata.net/record/ins<INSPIREID>'."
+        title="To load all available workspaces from a given HEPData record, enter the corresponding INSPIRE ID. The ID can be read from the URL as 'https://www.hepdata.net/record/ins<INSPIREID>'. You can also paste the whole URL."
         :input-style="{width:'220px'}"
         hide-bottom-space
         style="margin-right: 1em"
       />
-      <q-btn :disabled="button_is_disabled" @click="on_click()"
+      <q-btn
+        :disabled="button_is_disabled"
+        :loading="checking"
+        @click="on_click()"
         >Read from HEPdata
-        <q-popup-proxy ref="popup">
-          <q-page-container style="padding: 10px">
-            <q-skeleton v-if="checking" height="6em"></q-skeleton>
-            <q-option-group
-              v-else
-              v-model="analyses"
-              :options="analyses_to_load"
-              type="checkbox"
-            ></q-option-group>
-            <q-btn @click="load_workspaces()">Load Selected Workspaces</q-btn>
-          </q-page-container>
-        </q-popup-proxy>
       </q-btn>
     </div>
     <span style="margin: 1em">or</span>

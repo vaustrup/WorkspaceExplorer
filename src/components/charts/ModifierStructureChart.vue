@@ -17,6 +17,7 @@ const colors: { [key: string]: string } = {
   normsys: 'rgb(86,180,233)', // sky blue
   histosys: 'rgb(240,228,66)', // yellow
   shapesys: 'rgb(204,121,167)', // reddish purple
+  shapefactor: 'rgb(0,114,178)', // blue
   normhisto: 'rgb(0,158,115)', // blueish green
   normfactor: 'rgb(213,94,0)', // vermilion
   none: 'rgb(255,255,255)', // white
@@ -28,6 +29,7 @@ const modifier_type_strings: { [key: string]: string } = {
   normsys: 'normsys', // sky blue
   histosys: 'histosys', // yellow
   shapesys: 'shapesys', // reddish purple
+  shapefactor: 'shapefactor', // blue
   normhisto: 'normsys+histosys', // blueish green
   normfactor: 'normfactor', // vermilion
   none: 'none', // white
@@ -249,8 +251,7 @@ const width = computed(() => {
             />
             <!-- channel names are shown in 1.5em -->
             <template
-              v-for="(channel, channel_index) in workspace_store.workspace
-                .channels"
+              v-for="(channel, channel_index) in workspace_store.channels"
               :key="channel.name"
             >
               <text
