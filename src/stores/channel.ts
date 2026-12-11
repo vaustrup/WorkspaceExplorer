@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { useWorkspaceStore } from './workspace';
+import { expected_yields } from 'src/core/expected';
 import {
   IChannelState,
   IProcess,
@@ -38,12 +39,11 @@ export const useChannelStore = function (id: number, channel: string) {
       modifier_names(): string[] {
         const names: string[] = [];
         for (const sample of this.samples) {
-          for (const modifier of sample.modifiers) {
-            if (names.includes(modifier.name)) {
-              continue;
-            }
-            names.push(modifier.name);
-          }
+          names.push(
+            ...sample.modifiers
+              .filter((modifier) => !names.includes(modifier.name))
+              .map((modifier) => modifier.name)
+          );
         }
         return names;
       },
@@ -78,33 +78,153 @@ export const useChannelStore = function (id: number, channel: string) {
         }
         return types;
       },
-      normfactor(state) {
-        return (process: IProcess): number => {
-          let factor = 1.0;
-          for (const key in state.workspace_store.normfactors) {
-            const normfactor = state.workspace_store.normfactors[key];
-            if (
-              !process.modifiers.find((m) => {
-                return m.name === key;
-              })
-            )
+      modifier_yields(): {
+        [key: string]: { [key: string]: { [key: string]: number[] } };
+      } {
+        const yields = {} as {
+          [key: string]: { [key: string]: { [key: string]: number[] } };
+        };
+        for (const sample of this.samples) {
+          const yields_per_sample = {} as {
+            [key: string]: { [key: string]: number[] };
+          };
+          for (const modifier_name of this.workspace_store.modifier_names) {
+            yields_per_sample[modifier_name] = {};
+            const modifier_type =
+              this.modifier_types[sample.name][modifier_name];
+            // first check if the modifier is present
+            // for this specific sample in this channel
+            if (modifier_type === 'none') {
+              yields_per_sample[modifier_name]['up'] = new Array(
+                this.number_of_bins
+              ).fill(0);
+              yields_per_sample[modifier_name]['down'] = new Array(
+                this.number_of_bins
+              ).fill(0);
               continue;
-            factor = factor * normfactor.value;
+            }
+            const modifier = sample.modifiers.find(
+              (m) => m.name === modifier_name
+            );
+            if (!modifier) {
+              console.log(
+                'Could not find modifier ' +
+                  modifier_name +
+                  ' for sample ' +
+                  sample.name +
+                  ' in channel ' +
+                  this.name
+              );
+              continue;
+            }
+            // do normsys next
+            if (modifier_type === 'normsys') {
+              yields_per_sample[modifier_name]['up'] = sample.data.map(
+                (x) =>
+                  x * ((modifier.data as { hi: number; lo: number }).hi - 1)
+              );
+              yields_per_sample[modifier_name]['down'] = sample.data.map(
+                (x) =>
+                  x * ((modifier.data as { hi: number; lo: number }).lo - 1)
+              );
+              continue;
+            }
+            if (modifier_type === 'histosys') {
+              yields_per_sample[modifier_name]['up'] = sample.data.map(
+                (x, i) =>
+                  (modifier.data as { hi_data: number[]; lo_data: number[] })
+                    .hi_data[i] - x
+              );
+              yields_per_sample[modifier_name]['down'] = sample.data.map(
+                (x, i) =>
+                  x -
+                  (modifier.data as { hi_data: number[]; lo_data: number[] })
+                    .lo_data[i]
+              );
+              continue;
+            }
+            if (modifier_type === 'normhisto') {
+              const second_modifier = sample.modifiers.filter(
+                (m) => m.name === modifier_name
+              )[1];
+              const norm_modifier =
+                second_modifier.type === 'normsys' ? second_modifier : modifier;
+              const histo_modifier =
+                second_modifier.type === 'histosys'
+                  ? second_modifier
+                  : modifier;
+              yields_per_sample[modifier_name]['up'] = sample.data.map(
+                (x, i) =>
+                  (
+                    histo_modifier.data as {
+                      hi_data: number[];
+                      lo_data: number[];
+                    }
+                  ).hi_data[i] - x
+              );
+              yields_per_sample[modifier_name]['down'] = sample.data.map(
+                (x, i) =>
+                  x -
+                  (
+                    histo_modifier.data as {
+                      hi_data: number[];
+                      lo_data: number[];
+                    }
+                  ).lo_data[i]
+              );
+              yields_per_sample[modifier_name]['up'] = yields_per_sample[
+                modifier_name
+              ]['up'].map(
+                (x) =>
+                  x *
+                  ((norm_modifier.data as { hi: number; lo: number }).hi - 1)
+              );
+              yields_per_sample[modifier_name]['down'] = yields_per_sample[
+                modifier_name
+              ]['down'].map(
+                (x) =>
+                  x *
+                  ((norm_modifier.data as { hi: number; lo: number }).lo - 1)
+              );
+              continue;
+            }
+            // for lumi, normfactors, staterrors do nothing for now
+            yields_per_sample[modifier_name]['up'] = new Array(
+              this.number_of_bins
+            ).fill(0);
+            yields_per_sample[modifier_name]['down'] = new Array(
+              this.number_of_bins
+            ).fill(0);
           }
-          return factor;
+          yields[sample.name] = yields_per_sample;
+        }
+        return yields;
+      },
+      expected_yields(): (postfit: boolean) => {
+        [sample: string]: number[];
+      } {
+        // expected yields per sample and bin, before or after the fit
+        return (postfit: boolean) => {
+          const values = this.workspace_store.parameter_values(postfit);
+          const yields: { [sample: string]: number[] } = {};
+          for (const sample of this.samples) {
+            // negative yields (possible for large pulls) would break the stack
+            yields[sample.name] = expected_yields(sample, values).map((y) =>
+              Math.max(0, y)
+            );
+          }
+          return yields;
         };
       },
-      yield_of_process(state): (process_name: string) => number {
+      yield_of_process(): (process_name: string, postfit: boolean) => number {
         // returns the overall yield of a given process
-        return (process_name: string): number => {
-          const p = state.samples.find((s) => {
-            return s.name === process_name;
-          });
-          if (!p) {
+        return (process_name: string, postfit: boolean): number => {
+          const yields = this.expected_yields(postfit)[process_name];
+          if (!yields) {
             console.log('Could not find process ' + process_name);
             return 0;
           }
-          return p.data.reduce((pv, cv) => pv + cv, 0) * this.normfactor(p);
+          return yields.reduce((pv, cv) => pv + cv, 0);
         };
       },
       stacked_data(): IStackedChannel {
@@ -115,7 +235,7 @@ export const useChannelStore = function (id: number, channel: string) {
         for (const process_name of this.workspace_store.process_names) {
           const process = {} as IStackedProcess;
           process.name = process_name;
-          const yields = this.yield_of_process(process_name);
+          const yields = this.yield_of_process(process_name, false);
           process.low = previous_high;
           process.high = previous_high + yields;
           processes.push(process);
@@ -126,11 +246,11 @@ export const useChannelStore = function (id: number, channel: string) {
       },
       normalized_stacked_data(): IStackedChannel {
         // returns a stack of overall relative yields of the different processes in the different channels
-        let total_yield = 0;
         const normalized_stacked_data = this.stacked_data;
-        for (const p of normalized_stacked_data.processes) {
-          total_yield += p.high - p.low;
-        }
+        const total_yield =
+          this.stacked_data.processes[
+            this.workspace_store.number_of_processes - 1
+          ].high;
         for (const p of normalized_stacked_data.processes) {
           p.high = (p.high / total_yield) * 100;
           p.low = (p.low / total_yield) * 100;
@@ -138,35 +258,34 @@ export const useChannelStore = function (id: number, channel: string) {
         return normalized_stacked_data;
       },
       stacked_data_per_bin(): IStackedChannelBinwise {
-        const channel = {} as IStackedChannelBinwise;
-        channel.name = this.name;
-        channel.data = this.observations;
-        channel.content = [];
-        const bin_number = this.samples[0].data.length;
-        for (let i_bin = 0; i_bin < bin_number; i_bin++) {
-          const processes = [] as IStackedProcess[];
-          let previous_high = 0;
-          for (const process_name of this.workspace_store.process_names) {
-            const process = {} as IStackedProcess;
-            process.name = process_name;
-            process.low = previous_high;
-
-            const sample = this.samples.find((s) => {
-              return s.name === process_name;
-            });
-            // in case a process is not available in this channel, set yields to zero
-            if (!sample) {
-              process.high = previous_high;
-            } else {
-              process.high =
-                previous_high + sample.data[i_bin] * this.normfactor(sample);
+        return this.stack_per_bin(false);
+      },
+      stacked_data_per_bin_postfit(): IStackedChannelBinwise {
+        return this.stack_per_bin(true);
+      },
+      stack_per_bin(): (postfit: boolean) => IStackedChannelBinwise {
+        return (postfit: boolean) => {
+          const yields = this.expected_yields(postfit);
+          const channel = {} as IStackedChannelBinwise;
+          channel.name = this.name;
+          channel.data = this.observations;
+          channel.content = [];
+          for (let i_bin = 0; i_bin < this.number_of_bins; i_bin++) {
+            const processes = [] as IStackedProcess[];
+            let previous_high = 0;
+            for (const process_name of this.workspace_store.process_names) {
+              // a process that is not in this channel has zero yields
+              const high = previous_high + (yields[process_name]?.[i_bin] ?? 0);
+              processes.push({ name: process_name, low: previous_high, high });
+              previous_high = high;
             }
-            processes.push(process);
-            previous_high = process.high;
+            channel.content.push(processes);
           }
-          channel.content.push(processes);
-        }
-        return channel;
+          return channel;
+        };
+      },
+      number_of_bins(): number {
+        return this.samples[0].data.length;
       },
     },
     actions: {
