@@ -25,9 +25,17 @@ const height = computed(() => {
 const sigma_width = 125;
 const two_sigma_width = 2 * sigma_width;
 const four_sigma_width = 4 * sigma_width;
-const ylabel_width = 250;
+// wide enough for the longest parameter name (at most 8 pixels per character)
+const ylabel_width = computed(() =>
+  Math.max(
+    250,
+    ...workspace_store.fitresults.labels.map((label) => label.length * 8 + 10)
+  )
+);
 const ylabel_offset = 10;
-const width = four_sigma_width + ylabel_width + 2 * ylabel_offset;
+const width = computed(
+  () => four_sigma_width + ylabel_width.value + 2 * ylabel_offset
+);
 
 const number_of_ticks = 9;
 const x_ticks = [
@@ -53,7 +61,7 @@ const xaxis_path = axis_path(
       :height="height"
       :id="'svg_pullchart' + workspace_store.name"
     >
-      <g transform="translate(250, 10)">
+      <g :transform="`translate(${ylabel_width}, 10)`">
         <rect
           :x="ylabel_offset"
           :width="four_sigma_width"

@@ -92,24 +92,24 @@ function ask_for_patches(
     return;
   }
   const store_id_store = useStoreIDStore();
+  // same name as for workspaces loaded directly from the resource
+  const workspace_name = `${resource.filename}: ${workspace}`;
   usePatchStore().ask({
-    heading: 'Choose patches',
+    heading: `Choose patches for ${workspace_name}`,
     background_label: 'Workspace without patch (e.g. background only)',
-    title: `${resource.filename}: ${patchset.path} for ${workspace}${
-      patchset.description ? ' (' + patchset.description + ')' : ''
-    }`,
+    title: patchset.description || patchset.path,
     labels: patchset.labels,
     patches: patchset.patches,
     load: (names, background) => {
       if (background) {
         store_id_store.load_workspace(
-          workspace,
+          workspace_name,
           resource_workspace(resource, workspace)
         );
       }
       for (const name of names) {
         store_id_store.load_workspace(
-          `${workspace} + ${name}`,
+          `${workspace_name} + ${name}`,
           resource_workspace(resource, workspace, patchset.path, name)
         );
       }
