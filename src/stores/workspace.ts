@@ -94,6 +94,28 @@ export const useWorkspaceStore = function (id: number) {
         }
         return factors;
       },
+      parameter_values(state) {
+        return (postfit: boolean): { [name: string]: number } => {
+          const values: { [name: string]: number } = {};
+          if (postfit) {
+            state.nps.labels.forEach((label, index) => {
+              values[label] = state.nps.bestfit[index];
+            });
+            return values;
+          }
+          for (const parameter of state.workspace.measurements[0].config
+            .parameters) {
+            const inits = parameter.inits ?? [];
+            inits.forEach((value, index) => {
+              values[`${parameter.name}[${index}]`] = value;
+            });
+            if (inits.length === 1) {
+              values[parameter.name] = inits[0];
+            }
+          }
+          return values;
+        };
+      },
       colors(): { [key: string]: string } {
         const color_per_process: { [key: string]: string } = {};
         for (

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { useWorkspaceStore } from './workspace';
+import { expected_yields } from 'src/core/expected';
 import {
   IChannelState,
   IProcess,
@@ -199,80 +200,31 @@ export const useChannelStore = function (id: number, channel: string) {
         }
         return yields;
       },
-      normfactor(state) {
-        return (process: IProcess, postfit: boolean): number => {
-          let factor = 1.0;
-          for (const key in state.workspace_store.normfactors) {
-            const normfactor = state.workspace_store.normfactors[key];
-            if (
-              !process.modifiers.find((m) => {
-                return m.name === key;
-              })
-            )
-              continue;
-            if (!postfit) {
-              factor = factor * normfactor.value;
-            } else {
-              const np_index: number = state.workspace_store.nps
-                ? state.workspace_store.nps.labels.indexOf(key)
-                : -1;
-              factor =
-                factor *
-                (state.workspace_store.nps
-                  ? state.workspace_store.nps.bestfit[np_index]
-                  : 1);
-            }
+      expected_yields(): (postfit: boolean) => {
+        [sample: string]: number[];
+      } {
+        // expected yields per sample and bin, before or after the fit
+        return (postfit: boolean) => {
+          const values = this.workspace_store.parameter_values(postfit);
+          const yields: { [sample: string]: number[] } = {};
+          for (const sample of this.samples) {
+            // negative yields (possible for large pulls) would break the stack
+            yields[sample.name] = expected_yields(sample, values).map((y) =>
+              Math.max(0, y)
+            );
           }
-          return factor;
+          return yields;
         };
       },
-      pulleffects(): (process_name: string, bin: number) => number {
-        return (process_name: string, bin: number): number => {
-          const sample = this.samples.find((s) => s.name === process_name);
-          if (!sample) {
-            console.log('Could not find sample with name.');
-            return 1;
-          }
-          const inverse_nominal_yields = 1 / sample.data[bin];
-          const modified_yields = this.modifier_yields[process_name];
-          let factor = 1.0;
-          let modifier_index = 0;
-          for (const modifier_name of this.workspace_store.nps.labels) {
-            // need to filter out lumi, staterror, normfactor
-            const modifier_type =
-              this.modifier_types[process_name][modifier_name];
-            if (
-              modifier_type !== undefined &&
-              modifier_type !== 'lumi' &&
-              modifier_type !== 'staterror' &&
-              modifier_type !== 'normfactor'
-            ) {
-              factor *=
-                1 +
-                this.workspace_store.nps.bestfit[modifier_index] *
-                  modified_yields[modifier_name]['up'][bin] *
-                  inverse_nominal_yields;
-            }
-            modifier_index += 1;
-          }
-          return factor;
-        };
-      },
-      yield_of_process(
-        state
-      ): (process_name: string, postfit: boolean) => number {
+      yield_of_process(): (process_name: string, postfit: boolean) => number {
         // returns the overall yield of a given process
         return (process_name: string, postfit: boolean): number => {
-          const p = state.samples.find((s) => {
-            return s.name === process_name;
-          });
-          if (!p) {
+          const yields = this.expected_yields(postfit)[process_name];
+          if (!yields) {
             console.log('Could not find process ' + process_name);
             return 0;
           }
-          return (
-            p.data.reduce((pv, cv) => pv + cv, 0) * this.normfactor(p, postfit)
-          );
+          return yields.reduce((pv, cv) => pv + cv, 0);
         };
       },
       stacked_data(): IStackedChannel {
@@ -306,69 +258,31 @@ export const useChannelStore = function (id: number, channel: string) {
         return normalized_stacked_data;
       },
       stacked_data_per_bin(): IStackedChannelBinwise {
-        const channel = {} as IStackedChannelBinwise;
-        channel.name = this.name;
-        channel.data = this.observations;
-        channel.content = [];
-        const bin_number = this.number_of_bins;
-        for (let i_bin = 0; i_bin < bin_number; i_bin++) {
-          const processes = [] as IStackedProcess[];
-          let previous_high = 0;
-          for (const process_name of this.workspace_store.process_names) {
-            const process = {} as IStackedProcess;
-            process.name = process_name;
-            process.low = previous_high;
-
-            const sample = this.samples.find((s) => {
-              return s.name === process_name;
-            });
-            // in case a process is not available in this channel, set yields to zero
-            if (!sample) {
-              process.high = previous_high;
-            } else {
-              process.high =
-                previous_high +
-                sample.data[i_bin] * this.normfactor(sample, false);
-            }
-            processes.push(process);
-            previous_high = process.high;
-          }
-          channel.content.push(processes);
-        }
-        return channel;
+        return this.stack_per_bin(false);
       },
       stacked_data_per_bin_postfit(): IStackedChannelBinwise {
-        const channel = {} as IStackedChannelBinwise;
-        channel.name = this.name;
-        channel.data = this.observations;
-        channel.content = [];
-        const bin_number = this.number_of_bins;
-        for (let i_bin = 0; i_bin < bin_number; i_bin++) {
-          const processes = [] as IStackedProcess[];
-          let previous_high = 0;
-          for (const process_name of this.workspace_store.process_names) {
-            const process = {} as IStackedProcess;
-            process.name = process_name;
-            process.low = previous_high;
-            const sample = this.samples.find((s) => {
-              return s.name === process_name;
-            });
-            // in case a process is not available in this channel, set yields to zero
-            if (!sample) {
-              process.high = previous_high;
-            } else {
-              process.high =
-                previous_high +
-                sample.data[i_bin] *
-                  Math.max(0, this.normfactor(sample, true)) *
-                  this.pulleffects(process.name, i_bin);
+        return this.stack_per_bin(true);
+      },
+      stack_per_bin(): (postfit: boolean) => IStackedChannelBinwise {
+        return (postfit: boolean) => {
+          const yields = this.expected_yields(postfit);
+          const channel = {} as IStackedChannelBinwise;
+          channel.name = this.name;
+          channel.data = this.observations;
+          channel.content = [];
+          for (let i_bin = 0; i_bin < this.number_of_bins; i_bin++) {
+            const processes = [] as IStackedProcess[];
+            let previous_high = 0;
+            for (const process_name of this.workspace_store.process_names) {
+              // a process that is not in this channel has zero yields
+              const high = previous_high + (yields[process_name]?.[i_bin] ?? 0);
+              processes.push({ name: process_name, low: previous_high, high });
+              previous_high = high;
             }
-            processes.push(process);
-            previous_high = process.high;
+            channel.content.push(processes);
           }
-          channel.content.push(processes);
-        }
-        return channel;
+          return channel;
+        };
       },
       number_of_bins(): number {
         return this.samples[0].data.length;

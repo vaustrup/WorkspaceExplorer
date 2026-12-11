@@ -108,7 +108,7 @@ export interface IChannelGetters {
   modifier_yields: {
     [key: string]: { [key: string]: { [key: string]: number[] } };
   };
-  normfactor: (process: IProcess, postfit: boolean) => number;
+  expected_yields: (postfit: boolean) => { [sample: string]: number[] };
   normfactor_names: string[];
   number_of_bins: number;
 }
@@ -168,6 +168,7 @@ export interface IWorkspaceGetters {
   process_names: string[];
   modifier_names: string[];
   normfactors: { [key: string]: INormFactor };
+  parameter_values: (postfit: boolean) => { [name: string]: number };
   number_of_processes: number;
 }
 
