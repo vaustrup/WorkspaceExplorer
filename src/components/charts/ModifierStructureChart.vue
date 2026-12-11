@@ -41,6 +41,8 @@ const modifier_type_names: string[] = Object.keys(colors);
 const half_size = 10;
 const size = 2 * half_size;
 const padding = 40;
+// horizontal space per legend entry, enough for the longest one ("normsys+histosys")
+const legend_spacing = 175;
 
 const plot_height = computed(() => {
   let height =
@@ -139,10 +141,16 @@ function highlight(
   state.modifier_index = modifier_index;
 }
 
+// the process names on the left are followed by the modifier columns, or the
+// legend if that is wider
 const width = computed(() => {
-  return Math.max(
-    workspace_store.modifier_names.length * size,
-    modifier_type_names.length * 175 + ylabel_length.value + label_offset
+  return (
+    ylabel_length.value +
+    label_offset +
+    Math.max(
+      workspace_store.modifier_names.length * size,
+      modifier_type_names.length * legend_spacing
+    )
   );
 });
 </script>
@@ -177,12 +185,12 @@ const width = computed(() => {
                   :fill="colors[modifier_type_name]"
                   :height="size"
                   :width="size"
-                  :x="modifier_type_index * 200 + ylabel_length + label_offset"
+                  :x="modifier_type_index * legend_spacing + ylabel_length + label_offset"
                   y="0"
                 />
                 <text
                   :x="
-                    modifier_type_index * 200 +
+                    modifier_type_index * legend_spacing +
                     size +
                     ylabel_length +
                     2 * label_offset
@@ -210,7 +218,7 @@ const width = computed(() => {
                     :height="size"
                     :width="size"
                     :x="
-                      modifier_type_index * 200 + ylabel_length + label_offset
+                      modifier_type_index * legend_spacing + ylabel_length + label_offset
                     "
                     y="0"
                     :class="{
@@ -220,7 +228,7 @@ const width = computed(() => {
                   />
                   <text
                     :x="
-                      modifier_type_index * 200 +
+                      modifier_type_index * legend_spacing +
                       size +
                       ylabel_length +
                       2 * label_offset

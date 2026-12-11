@@ -55,7 +55,12 @@ function cancel(): void {
   <q-dialog :model-value="request !== undefined" persistent>
     <q-card v-if="request" style="width: 700px; max-width: 90vw">
       <q-card-section>
-        <div class="text-h6">{{ request.heading }}</div>
+        <div class="row no-wrap items-start">
+          <div class="text-h6 col">{{ request.heading }}</div>
+          <div v-if="patch_store.total > 1" class="text-grey q-ml-md">
+            {{ patch_store.position }}/{{ patch_store.total }}
+          </div>
+        </div>
         <div v-if="request.title" class="text-caption">{{ request.title }}</div>
       </q-card-section>
       <q-card-section class="q-pt-none">
