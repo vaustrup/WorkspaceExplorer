@@ -11,6 +11,7 @@ import {
   IChannel,
 } from '../interfaces';
 import { color_scheme } from '../utils/colors';
+import { minus_two_log_likelihood } from 'src/core/likelihood';
 
 export const useWorkspaceStore = function (id: number) {
   return defineStore('workspace' + id, {
@@ -115,6 +116,21 @@ export const useWorkspaceStore = function (id: number) {
           }
           return values;
         };
+      },
+      best_fit_likelihood(state): number {
+        const values: { [name: string]: number } = {};
+        state.fitresults.labels.forEach((label, index) => {
+          values[label] = state.fitresults.bestfit[index];
+        });
+        return minus_two_log_likelihood(state.workspace, values);
+      },
+      likelihood_change(): number {
+        // change of -2 log L from the fit result to the (dragged) parameters;
+        // 0 at the fit result, and it should not become negative
+        return (
+          minus_two_log_likelihood(this.workspace, this.parameter_values(true)) -
+          this.best_fit_likelihood
+        );
       },
       colors(): { [key: string]: string } {
         const color_per_process: { [key: string]: string } = {};

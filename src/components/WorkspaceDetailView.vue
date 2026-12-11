@@ -230,6 +230,19 @@ const modifiers_to_display = computed(() => {
               workspace_store.fitted ? 'Reset to fit results' : 'Fit Workspace'
             }}</q-btn
           >
+          <span v-if="workspace_store.fitted" class="q-ml-md">
+            Δ(−2 log L) compared with the fit:
+            {{
+              isNaN(workspace_store.likelihood_change)
+                ? 'not defined (an expected yield is negative)'
+                : workspace_store.likelihood_change.toFixed(2)
+            }}
+            <q-tooltip>
+              How much worse the parameters shown describe the data than the fit
+              result: 0 at the fit result, 1 for parameters that are about one
+              standard deviation away from it.
+            </q-tooltip>
+          </span>
           <div v-if="workspace_store.fitted" class="row justify-around">
             <PullChart :id="id" />
             <div>

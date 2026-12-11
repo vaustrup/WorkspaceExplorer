@@ -6,7 +6,7 @@ function default_value(type: string): number {
   return type === 'normsys' || type === 'histosys' ? 0 : 1;
 }
 
-function value_of(
+export function value_of(
   values: ParameterValues,
   name: string,
   type: string,
