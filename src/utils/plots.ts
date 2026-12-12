@@ -38,3 +38,40 @@ export function round_to_n_digits(value: number, n: number): number {
 export function number_of_zeroes(x: number): number {
   return Math.floor(Math.log10(x));
 }
+
+export function format_with_uncertainty(
+  value: number,
+  uncertainty: number
+): string {
+  const decimals =
+    uncertainty > 0
+      ? Math.min(6, Math.max(2, 1 - Math.floor(Math.log10(uncertainty))))
+      : 2;
+  const fixed = (x: number) =>
+    (Math.abs(x) < 0.5 * 10 ** -decimals ? 0 : x).toFixed(decimals);
+  return `${fixed(value)} ± ${fixed(uncertainty)}`;
+}
+
+export const max_label_length = 20;
+
+export function short_label(label: string): string {
+  return label.length > max_label_length
+    ? label.slice(0, max_label_length) + '…'
+    : label;
+}
+
+let context: CanvasRenderingContext2D | null = null;
+export function text_width(text: string): number {
+  context ??= document.createElement('canvas').getContext('2d');
+  if (!context) {
+    return text.length * 9;
+  }
+  context.font = getComputedStyle(document.body).font;
+  return context.measureText(text).width;
+}
+
+export function label_column_width(labels: string[]): number {
+  return Math.ceil(
+    Math.max(50, ...labels.map((label) => text_width(short_label(label)))) + 12
+  );
+}

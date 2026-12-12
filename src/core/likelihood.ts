@@ -1,14 +1,6 @@
 import type { IParameter, IWorkspace } from 'src/interfaces';
-import {
-  expected_yields,
-  value_of,
-  type ParameterValues,
-} from 'src/core/expected';
+import { expected_yields, type ParameterValues } from 'src/core/expected';
 
-// -2 log L of a pyhf workspace for given parameter values, the same number
-// that pyhf's model.logpdf gives (times -2) for the observed data:
-// a Poisson term for every bin, plus a constraint term for every constrained
-// parameter. Its absolute value has no meaning, only differences do.
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 
@@ -42,49 +34,40 @@ function log_normal(x: number, mean: number, sigma: number): number {
   return -0.5 * z * z - Math.log(sigma) - LOG_SQRT_2PI;
 }
 
-export function minus_two_log_likelihood(
-  workspace: IWorkspace,
-  values: ParameterValues
-): number {
+
+export type Constraint =
+  // Gaussian around the auxiliary value aux (normsys, histosys, lumi, staterror)
+  | { kind: 'normal'; aux: number; sigma: number; fixed: boolean }
+  // Poisson with tau = (nominal / uncertainty)^2 (shapesys)
+  | { kind: 'poisson'; tau: number; fixed: boolean };
+
+export function constraints(workspace: IWorkspace): Map<string, Constraint> {
   const config = new Map<string, IParameter>(
     workspace.measurements[0].config.parameters.map((p) => [p.name, p])
   );
-  const observations = new Map<string, number[]>(
-    workspace.observations.map((o) => [o.name, o.data])
-  );
-  let log_l = 0;
-
-  // Gaussian constraints of parameters with one value (normsys, histosys,
-  // lumi): auxiliary value and width, which the measurement may set
-  const normal = new Map<
-    string,
-    { type: string; aux: number; sigma: number }
-  >();
-  function add_normal(name: string, type: string, aux: number): void {
-    if (normal.has(name)) {
+  const result = new Map<string, Constraint>();
+  function add_normal(
+    label: string,
+    name: string,
+    index: number,
+    aux: number,
+    sigma: number,
+    fixed = false
+  ): void {
+    if (result.has(label)) {
       return;
     }
     const parameter = config.get(name);
-    normal.set(name, {
-      type,
-      aux: parameter?.auxdata?.[0] ?? aux,
-      sigma: parameter?.sigmas?.[0] ?? 1,
+    result.set(label, {
+      kind: 'normal',
+      aux: parameter?.auxdata?.[index] ?? aux,
+      sigma: parameter?.sigmas?.[index] ?? sigma,
+      fixed,
     });
   }
 
   for (const channel of workspace.channels) {
-    const data = observations.get(channel.name) ?? [];
     const n_bins = channel.samples[0]?.data.length ?? 0;
-
-    // Poisson terms of the bins
-    const total = new Array<number>(n_bins).fill(0);
-    for (const sample of channel.samples) {
-      expected_yields(sample, values).forEach((y, bin) => (total[bin] += y));
-    }
-    total.forEach((rate, bin) => {
-      log_l += log_poisson(data[bin] ?? 0, rate);
-    });
-
     // staterror: one Gaussian per bin, with the relative uncertainty of all
     // samples in the channel that have the modifier
     const staterrors = new Map<
@@ -96,11 +79,11 @@ export function minus_two_log_likelihood(
         switch (modifier.type) {
           case 'normsys':
           case 'histosys':
-            add_normal(modifier.name, modifier.type, 0);
+            add_normal(modifier.name, modifier.name, 0, 0, 1);
             break;
           case 'lumi':
             // the measurement has to give auxdata and sigmas for lumi
-            add_normal(modifier.name, 'lumi', 1);
+            add_normal(modifier.name, modifier.name, 0, 1, 1);
             break;
           case 'staterror': {
             const s = staterrors.get(modifier.name) ?? {
@@ -116,13 +99,15 @@ export function minus_two_log_likelihood(
             break;
           }
           case 'shapesys': {
-            // Poisson constraint with tau = (nominal / uncertainty)^2;
             // bins without yield or uncertainty are fixed and use tau = 1
             const errors = modifier.data as number[];
             sample.data.forEach((y, bin) => {
-              const tau = y > 0 && errors[bin] > 0 ? (y / errors[bin]) ** 2 : 1;
-              const gamma = value_of(values, modifier.name, 'shapesys', bin);
-              log_l += log_poisson(tau, gamma * tau);
+              const label = `${modifier.name}[${bin}]`;
+              if (!result.has(label)) {
+                const valid = y > 0 && errors[bin] > 0;
+                const tau = valid ? (y / errors[bin]) ** 2 : 1;
+                result.set(label, { kind: 'poisson', tau, fixed: !valid });
+              }
             });
             break;
           }
@@ -130,23 +115,59 @@ export function minus_two_log_likelihood(
       }
     }
     for (const [name, s] of staterrors) {
-      const sigma = s.nominal.map((y, bin) =>
-        y > 0 && s.error2[bin] > 0 ? Math.sqrt(s.error2[bin]) / y : 1
-      );
-      const parameter = config.get(name);
-      sigma.forEach((width, bin) => {
-        const gamma = value_of(values, name, 'staterror', bin);
-        log_l += log_normal(
-          parameter?.auxdata?.[bin] ?? 1,
-          gamma,
-          parameter?.sigmas?.[bin] ?? width
-        );
+      s.nominal.forEach((y, bin) => {
+        const valid = y > 0 && s.error2[bin] > 0;
+        const sigma = valid ? Math.sqrt(s.error2[bin]) / y : 1;
+        add_normal(`${name}[${bin}]`, name, bin, 1, sigma, !valid);
       });
     }
   }
+  return result;
+}
 
-  for (const [name, { type, aux, sigma }] of normal) {
-    log_l += log_normal(aux, value_of(values, name, type), sigma);
+export function pull_scale(constraint: Constraint | undefined): {
+  centre: number;
+  sigma: number;
+} {
+  if (constraint === undefined) {
+    return { centre: 0, sigma: 1 };
+  }
+  if (constraint.kind === 'poisson') {
+    return { centre: 1, sigma: 1 / Math.sqrt(constraint.tau) };
+  }
+  return { centre: constraint.aux, sigma: constraint.sigma };
+}
+
+export function minus_two_log_likelihood(
+  workspace: IWorkspace,
+  values: ParameterValues,
+  constraint_list: Map<string, Constraint> = constraints(workspace)
+): number {
+  const observations = new Map<string, number[]>(
+    workspace.observations.map((o) => [o.name, o.data])
+  );
+  let log_l = 0;
+  // Poisson terms of the bins
+  for (const channel of workspace.channels) {
+    const data = observations.get(channel.name) ?? [];
+    const total = new Array<number>(channel.samples[0]?.data.length ?? 0).fill(
+      0
+    );
+    for (const sample of channel.samples) {
+      expected_yields(sample, values).forEach((y, bin) => (total[bin] += y));
+    }
+    total.forEach((rate, bin) => {
+      log_l += log_poisson(data[bin] ?? 0, rate);
+    });
+  }
+  for (const [label, constraint] of constraint_list) {
+    if (constraint.kind === 'poisson') {
+      const gamma = values[label] ?? 1;
+      log_l += log_poisson(constraint.tau, gamma * constraint.tau);
+    } else {
+      const value = values[label] ?? constraint.aux;
+      log_l += log_normal(constraint.aux, value, constraint.sigma);
+    }
   }
   return -2 * log_l;
 }

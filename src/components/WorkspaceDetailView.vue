@@ -4,13 +4,12 @@ import NormalizedBarChart from 'src/components/charts/NormalizedBarChart.vue';
 import PieChart from 'src/components/charts/PieChart.vue';
 import StackedChart from 'src/components/charts/StackedChart.vue';
 import ModifierStructureChart from 'src/components/charts/ModifierStructureChart.vue';
-import PullChart from 'src/components/charts/PullChart.vue';
+import FitResultsView from 'src/components/FitResultsView.vue';
 import HorizontalScrollArea from 'src/components/HorizontalScrollArea.vue';
 import ProcessListItem from 'src/components/ProcessListItem.vue';
 import ChannelListItem from 'src/components/ChannelListItem.vue';
 import NormFactorListItem from 'src/components/NormFactorListItem.vue';
 import { useWorkspaceStore } from 'src/stores/workspace';
-import CorrelationChart from 'src/components/charts/CorrelationChart.vue';
 import SystematicChart from 'src/components/charts/SystematicChart.vue';
 
 const props = defineProps<{
@@ -222,40 +221,7 @@ const modifiers_to_display = computed(() => {
         </q-expansion-item>
         <q-separator inset></q-separator>
         <q-expansion-item switch-toggle-side label="Fit Results">
-          <q-btn
-            @click="workspace_store.get_fit_results()"
-            :loading="workspace_store.fitting"
-            :disable="workspace_store.fitting"
-            >{{
-              workspace_store.fitted ? 'Reset to fit results' : 'Fit Workspace'
-            }}</q-btn
-          >
-          <span v-if="workspace_store.fitted" class="q-ml-md">
-            Δ(−2 log L) compared with the fit:
-            {{
-              isNaN(workspace_store.likelihood_change)
-                ? 'not defined (an expected yield is negative)'
-                : workspace_store.likelihood_change.toFixed(2)
-            }}
-            <q-tooltip>
-              How much worse the parameters shown describe the data than the fit
-              result: 0 at the fit result, 1 for parameters that are about one
-              standard deviation away from it.
-            </q-tooltip>
-          </span>
-          <div v-if="workspace_store.fitted" class="row justify-around">
-            <PullChart :id="id" />
-            <div>
-              <StackedChart
-                v-for="(channel, channel_index) in workspace_store.channels"
-                :key="channel.name"
-                :id="id"
-                :channel_index="channel_index"
-                :postfit="true"
-              />
-            </div>
-            <CorrelationChart :id="id" />
-          </div>
+          <FitResultsView :id="id" />
         </q-expansion-item>
       </div>
     </div>

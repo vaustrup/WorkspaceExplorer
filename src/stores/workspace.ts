@@ -11,7 +11,11 @@ import {
   IChannel,
 } from '../interfaces';
 import { color_scheme } from '../utils/colors';
-import { minus_two_log_likelihood } from 'src/core/likelihood';
+import {
+  constraints,
+  minus_two_log_likelihood,
+  pull_scale,
+} from 'src/core/likelihood';
 
 export const useWorkspaceStore = function (id: number) {
   return defineStore('workspace' + id, {
@@ -117,19 +121,106 @@ export const useWorkspaceStore = function (id: number) {
           return values;
         };
       },
-      best_fit_likelihood(state): number {
-        const values: { [name: string]: number } = {};
-        state.fitresults.labels.forEach((label, index) => {
-          values[label] = state.fitresults.bestfit[index];
+      constraints(state) {
+        return constraints(state.workspace);
+      },
+      pull_scales(): { centre: number; sigma: number }[] {
+        // nominal value and prefit width of every fitted parameter, so that
+        // the pull plot shows (value - centre) / sigma
+        return this.nps.labels.map((label) =>
+          pull_scale(this.constraints.get(label))
+        );
+      },
+      factor_names(state): Set<string> {
+        // parameters without constraint, which are not shown as pulls
+        const names = new Set<string>();
+        for (const channel of state.workspace.channels) {
+          for (const sample of channel.samples) {
+            for (const modifier of sample.modifiers) {
+              if (['normfactor', 'shapefactor'].includes(modifier.type)) {
+                names.add(modifier.name);
+              }
+            }
+          }
+        }
+        return names;
+      },
+      factor_indices(): number[] {
+        // indices of normfactors and shapefactors (named "name[bin]") in the
+        // fit results
+        return this.nps.labels
+          .map((label, index) => ({
+            name: label.replace(/\[\d+\]$/, ''),
+            index,
+          }))
+          .filter(({ name }) => this.factor_names.has(name))
+          .map(({ index }) => index);
+      },
+      fixed_indices(state): Set<number> {
+        // parameters that were not fitted
+        const fixed_names = new Set(
+          state.workspace.measurements[0].config.parameters
+            .filter((p) => p.fixed)
+            .map((p) => p.name)
+        );
+        const fixed = new Set<number>();
+        this.nps.labels.forEach((label, index) => {
+          if (
+            fixed_names.has(label.replace(/\[\d+\]$/, '')) ||
+            this.constraints.get(label)?.fixed
+          ) {
+            fixed.add(index);
+          }
         });
-        return minus_two_log_likelihood(state.workspace, values);
+        return fixed;
+      },
+      shown_factor_indices(): number[] {
+        return this.factor_indices.filter(
+          (index) => !this.fixed_indices.has(index)
+        );
+      },
+      pull_indices(): number[] {
+        return this.nps.labels
+          .map((_, index) => index)
+          .filter(
+            (index) =>
+              !this.factor_indices.includes(index) &&
+              !this.fixed_indices.has(index)
+          );
+      },
+      parameter_bounds(state) {
+        return (label: string): [number, number] => {
+          const match = label.match(/^(.*)\[(\d+)\]$/);
+          const name = match ? match[1] : label;
+          const index = match ? Number(match[2]) : 0;
+          const parameter =
+            state.workspace.measurements[0].config.parameters.find(
+              (p) => p.name === name
+            );
+          const bounds = parameter?.bounds?.[index];
+          return bounds?.length === 2 ? [bounds[0], bounds[1]] : [0, 10];
+        };
+      },
+      best_fit_likelihood(): number {
+        const values: { [name: string]: number } = {};
+        this.fitresults.labels.forEach((label, index) => {
+          values[label] = this.fitresults.bestfit[index];
+        });
+        return minus_two_log_likelihood(
+          this.workspace,
+          values,
+          this.constraints
+        );
       },
       likelihood_change(): number {
         // change of -2 log L from the fit result to the (dragged) parameters;
         // 0 at the fit result, and it should not become negative
         return (
-          minus_two_log_likelihood(this.workspace, this.parameter_values(true)) -
-          this.best_fit_likelihood
+          minus_two_log_likelihood(
+            this.workspace,
+            this.parameter_values(true),
+            this.constraints
+          ) - this.best_fit_likelihood
         );
       },
       colors(): { [key: string]: string } {
@@ -237,11 +328,19 @@ export const useWorkspaceStore = function (id: number) {
                 .then((response) => response.json())
                 .then((data) => (response_data = data));
               if (response_data.ready) {
-                const value = response_data.value as IFitResults | { error?: string } | null;
-                if (value === null || 'error' in value || !response_data.successful) {
+                const value = response_data.value as
+                  | IFitResults
+                  | { error?: string }
+                  | null;
+                if (
+                  value === null ||
+                  'error' in value ||
+                  !response_data.successful
+                ) {
                   Notify.create({
                     message: `The fit failed: ${
-                      (value as { error?: string } | null)?.error ?? 'unknown error'
+                      (value as { error?: string } | null)?.error ??
+                      'unknown error'
                     }.`,
                     color: 'negative',
                     icon: 'report_problem',

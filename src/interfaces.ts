@@ -31,7 +31,10 @@ export interface IResourceContents {
 export interface IPyhfPatchset {
   metadata: { labels?: string[]; description?: string; [key: string]: unknown };
   version: string;
-  patches: { metadata: { name: string; values?: number[] }; patch: unknown[] }[];
+  patches: {
+    metadata: { name: string; values?: number[] };
+    patch: unknown[];
+  }[];
 }
 
 export interface IPatchRequest {
@@ -131,7 +134,7 @@ export interface IParameter {
   auxdata?: number[];
   name: string;
   inits?: number[];
-  bounds?: number[];
+  bounds?: number[][];
   fixed?: boolean;
   sigmas?: number[];
 }
