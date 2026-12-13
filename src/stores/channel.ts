@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia';
 import { useWorkspaceStore } from './workspace';
-import { expected_yields } from 'src/core/expected';
 import {
   IChannelState,
+  IModifier,
   IProcess,
   IStackedChannel,
   IStackedChannelBinwise,
@@ -25,27 +25,25 @@ export const useChannelStore = function (id: number, channel: string) {
         return this._title === '' ? this.name : this._title;
       },
       normfactor_names(): string[] {
-        const factors: string[] = [];
-        for (const sample of this.samples) {
-          factors.push(
-            ...sample.modifiers
-              .filter((modifier) => modifier.type === 'normfactor')
-              .map((modifier) => modifier.name)
-              .filter((name) => !factors.includes(name))
-          );
-        }
-        return factors;
+        // a Set keeps the first occurrence of each name, in order
+        return [
+          ...new Set<string>(
+            this.samples.flatMap((sample) =>
+              sample.modifiers
+                .filter((modifier) => modifier.type === 'normfactor')
+                .map((modifier) => modifier.name)
+            )
+          ),
+        ];
       },
       modifier_names(): string[] {
-        const names: string[] = [];
-        for (const sample of this.samples) {
-          names.push(
-            ...sample.modifiers
-              .filter((modifier) => !names.includes(modifier.name))
-              .map((modifier) => modifier.name)
-          );
-        }
-        return names;
+        return [
+          ...new Set<string>(
+            this.samples.flatMap((sample) =>
+              sample.modifiers.map((modifier) => modifier.name)
+            )
+          ),
+        ];
       },
       modifier_types(): { [key: string]: { [key: string]: string } } {
         const types = {} as { [key: string]: { [key: string]: string } };
@@ -88,6 +86,15 @@ export const useChannelStore = function (id: number, channel: string) {
           const yields_per_sample = {} as {
             [key: string]: { [key: string]: number[] };
           };
+          // the sample's modifiers by name (a name can be both normsys and
+          // histosys)
+          const modifiers_by_name = new Map<string, IModifier[]>();
+          for (const m of sample.modifiers) {
+            modifiers_by_name.set(m.name, [
+              ...(modifiers_by_name.get(m.name) ?? []),
+              m,
+            ]);
+          }
           for (const modifier_name of this.workspace_store.modifier_names) {
             yields_per_sample[modifier_name] = {};
             const modifier_type =
@@ -103,9 +110,7 @@ export const useChannelStore = function (id: number, channel: string) {
               ).fill(0);
               continue;
             }
-            const modifier = sample.modifiers.find(
-              (m) => m.name === modifier_name
-            );
+            const modifier = modifiers_by_name.get(modifier_name)?.[0];
             if (!modifier) {
               console.log(
                 'Could not find modifier ' +
@@ -144,9 +149,9 @@ export const useChannelStore = function (id: number, channel: string) {
               continue;
             }
             if (modifier_type === 'normhisto') {
-              const second_modifier = sample.modifiers.filter(
-                (m) => m.name === modifier_name
-              )[1];
+              // "normhisto" means the name is there as both normsys and histosys
+              const second_modifier =
+                modifiers_by_name.get(modifier_name)?.[1] ?? modifier;
               const norm_modifier =
                 second_modifier.type === 'normsys' ? second_modifier : modifier;
               const histo_modifier =
@@ -203,15 +208,16 @@ export const useChannelStore = function (id: number, channel: string) {
       expected_yields(): (postfit: boolean) => {
         [sample: string]: number[];
       } {
-        // expected yields per sample and bin, before or after the fit
+        // expected yields per sample and bin, before or after the fit (not
+        // negative, which would break the stack)
         return (postfit: boolean) => {
-          const values = this.workspace_store.parameter_values(postfit);
           const yields: { [sample: string]: number[] } = {};
-          for (const sample of this.samples) {
-            // negative yields (possible for large pulls) would break the stack
-            yields[sample.name] = expected_yields(sample, values).map((y) =>
-              Math.max(0, y)
-            );
+          for (const sample of this.workspace_store.model.channels.get(
+            this.name
+          )?.samples ?? []) {
+            yields[sample.name] = postfit
+              ? sample.current_shown.value
+              : sample.prefit_shown.value;
           }
           return yields;
         };
@@ -283,6 +289,13 @@ export const useChannelStore = function (id: number, channel: string) {
           }
           return channel;
         };
+      },
+      fit_totals(): number[] {
+        // total expected yield per bin at the fit result, before any dragging
+        return (
+          this.workspace_store.model.channels.get(this.name)?.best_shown_total
+            .value ?? []
+        );
       },
       number_of_bins(): number {
         return this.samples[0].data.length;

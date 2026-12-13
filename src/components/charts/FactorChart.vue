@@ -129,7 +129,6 @@ const xaxis_path = computed(() =>
             :value_x="value_x"
             :format="format"
             :np_index="np_index"
-            :isnothighlighted="false"
           />
         </template>
         <path fill="none" stroke="black" :d="xaxis_path"></path>

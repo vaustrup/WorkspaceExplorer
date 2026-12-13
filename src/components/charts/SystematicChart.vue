@@ -16,7 +16,7 @@ const workspace_store = useWorkspaceStore(props.id)();
 
 const channel = workspace_store.channels[props.channel_index];
 
-const bins = Array.from({ length: channel.number_of_bins }, (e, i) => i);
+const bins = Array.from({ length: channel.number_of_bins }, (_, i) => i);
 const bin_width = computed(() => {
   const max_width = 1000;
   const min_width = 250;

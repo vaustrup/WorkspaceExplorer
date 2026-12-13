@@ -1,7 +1,6 @@
 import type { IParameter, IWorkspace } from 'src/interfaces';
 import { expected_yields, type ParameterValues } from 'src/core/expected';
 
-
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 
 // log of the gamma function (Lanczos approximation, g = 7)
@@ -33,7 +32,6 @@ function log_normal(x: number, mean: number, sigma: number): number {
   const z = (x - mean) / sigma;
   return -0.5 * z * z - Math.log(sigma) - LOG_SQRT_2PI;
 }
-
 
 export type Constraint =
   // Gaussian around the auxiliary value aux (normsys, histosys, lumi, staterror)
@@ -138,6 +136,38 @@ export function pull_scale(constraint: Constraint | undefined): {
   return { centre: constraint.aux, sigma: constraint.sigma };
 }
 
+// log L of the bins: a Poisson term for each, for the total expected yields
+export function bins_log_likelihood(
+  data: number[],
+  totals: ArrayLike<number>
+): number {
+  let log_l = 0;
+  for (let bin = 0; bin < totals.length; bin++) {
+    log_l += log_poisson(data[bin] ?? 0, totals[bin]);
+  }
+  return log_l;
+}
+
+export function constraints_log_likelihood(
+  constraint_list: Map<string, Constraint>,
+  value: (label: string) => number | undefined
+): number {
+  let log_l = 0;
+  for (const [label, constraint] of constraint_list) {
+    if (constraint.kind === 'poisson') {
+      const gamma = value(label) ?? 1;
+      log_l += log_poisson(constraint.tau, gamma * constraint.tau);
+    } else {
+      log_l += log_normal(
+        constraint.aux,
+        value(label) ?? constraint.aux,
+        constraint.sigma
+      );
+    }
+  }
+  return log_l;
+}
+
 export function minus_two_log_likelihood(
   workspace: IWorkspace,
   values: ParameterValues,
@@ -147,27 +177,18 @@ export function minus_two_log_likelihood(
     workspace.observations.map((o) => [o.name, o.data])
   );
   let log_l = 0;
-  // Poisson terms of the bins
   for (const channel of workspace.channels) {
-    const data = observations.get(channel.name) ?? [];
     const total = new Array<number>(channel.samples[0]?.data.length ?? 0).fill(
       0
     );
     for (const sample of channel.samples) {
       expected_yields(sample, values).forEach((y, bin) => (total[bin] += y));
     }
-    total.forEach((rate, bin) => {
-      log_l += log_poisson(data[bin] ?? 0, rate);
-    });
+    log_l += bins_log_likelihood(observations.get(channel.name) ?? [], total);
   }
-  for (const [label, constraint] of constraint_list) {
-    if (constraint.kind === 'poisson') {
-      const gamma = values[label] ?? 1;
-      log_l += log_poisson(constraint.tau, gamma * constraint.tau);
-    } else {
-      const value = values[label] ?? constraint.aux;
-      log_l += log_normal(constraint.aux, value, constraint.sigma);
-    }
-  }
+  log_l += constraints_log_likelihood(
+    constraint_list,
+    (label) => values[label]
+  );
   return -2 * log_l;
 }

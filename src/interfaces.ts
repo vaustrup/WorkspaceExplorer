@@ -1,3 +1,5 @@
+import type { Raw } from 'vue';
+import type { Model } from 'src/core/model';
 export interface IDOIentry {
   description: string;
   filename: string;
@@ -112,6 +114,7 @@ export interface IChannelGetters {
     [key: string]: { [key: string]: { [key: string]: number[] } };
   };
   expected_yields: (postfit: boolean) => { [sample: string]: number[] };
+  fit_totals: number[];
   normfactor_names: string[];
   number_of_bins: number;
 }
@@ -171,7 +174,7 @@ export interface IWorkspaceGetters {
   process_names: string[];
   modifier_names: string[];
   normfactors: { [key: string]: INormFactor };
-  parameter_values: (postfit: boolean) => { [name: string]: number };
+  model: Raw<Model>;
   number_of_processes: number;
 }
 

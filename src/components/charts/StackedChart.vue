@@ -38,19 +38,33 @@ const stacked_data = computed(() => {
     : channel.stacked_data_per_bin;
 });
 
+const fit_totals = computed(() =>
+  props.postfit && workspace_store.parameters_changed ? channel.fit_totals : []
+);
+
 const maximum = computed(() => {
   let max = 0;
   for (const yields of stacked_data.value.content) {
     max = Math.max(max, yields[yields.length - 1].high);
   }
-  return Math.max(max, ...stacked_data.value.data);
+  return Math.max(max, ...stacked_data.value.data, ...fit_totals.value);
 });
+
+const fit_ratios = computed(() =>
+  fit_totals.value.map(
+    (total, bin) =>
+      total /
+      stacked_data.value.content[bin][workspace_store.number_of_processes - 1]
+        .high
+  )
+);
 
 const maximum_deviation_ratio = computed(() => {
   // return maximum deviation from unity in ratio
   // (0 if the workspace has no observation for this channel)
   return Math.max(
     0,
+    ...fit_ratios.value.filter(isFinite).map((r) => Math.abs(1 - r)),
     ...stacked_data.value.data.map((x, i) =>
       Math.abs(
         1 -
@@ -75,6 +89,34 @@ const maximum_deviation_ratio = computed(() => {
 const yscale = computed(() => {
   return linear_scale(0, maximum.value, 0, 300);
 });
+
+const fit_ratio_path = computed(() => {
+  let path = '';
+  let drawing = false;
+  fit_ratios.value.forEach((ratio, bin) => {
+    if (!isFinite(ratio)) {
+      drawing = false;
+      return;
+    }
+    const y =
+      total_ratio_offset -
+      yscale_ratio.value * (ratio - y_ticks_ratio.value[0]);
+    const x = x_offset + bin_width.value * bin;
+    path += (drawing ? `V${y}` : `M${x},${y}`) + `H${x + bin_width.value}`;
+    drawing = true;
+  });
+  return path;
+});
+
+const fit_line_path = computed(() =>
+  fit_totals.value
+    .map((total, bin) => {
+      const y = total_stacked_plot_offset - yscale.value * total;
+      const x = x_offset + bin_width.value * bin;
+      return (bin === 0 ? `M${x},${y}` : `V${y}`) + `H${x + bin_width.value}`;
+    })
+    .join('')
+);
 
 const bin_width = computed(() => {
   const max_width = 1000;
@@ -125,7 +167,7 @@ const y_ticks = computed(() => {
     stepsize = 1;
   }
   const ticks = [];
-  for (let i = 0; i <= max; i+= stepsize) {
+  for (let i = 0; i <= max; i += stepsize) {
     ticks.push(i);
   }
   return ticks;
@@ -299,6 +341,36 @@ const yaxis_path_ratio = computed(() => {
       >
         {{ tick_label }}
       </text>
+      <path
+        v-if="fit_totals.length > 0"
+        :d="fit_ratio_path"
+        fill="none"
+        stroke="black"
+        stroke-width="2"
+        stroke-dasharray="6 4"
+      />
+      <path
+        v-if="fit_totals.length > 0"
+        :d="fit_line_path"
+        fill="none"
+        stroke="black"
+        stroke-width="2"
+        stroke-dasharray="6 4"
+      />
+      <template v-if="fit_totals.length > 0">
+        <line
+          :x1="bin_width * channel.number_of_bins + 115"
+          :x2="bin_width * channel.number_of_bins + 135"
+          :y1="400 - 25 + 10"
+          :y2="400 - 25 + 10"
+          stroke="black"
+          stroke-width="2"
+          stroke-dasharray="6 4"
+        />
+        <text :x="bin_width * channel.number_of_bins + 140" :y="400 - 25 + 15">
+          best-fit result
+        </text>
+      </template>
       <text x="95" y="35" dominant-baseline="middle" text-anchor="end">
         <tspan dy="-0px">x10</tspan>
         <tspan dy="-8px">{{ number_of_zeroes(maximum) }}</tspan>

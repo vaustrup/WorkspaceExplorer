@@ -2,18 +2,13 @@
 import { computed } from 'vue';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
-import useHighlighted from 'src/composables/useHighlighted';
 import {
   axis_path,
   format_with_uncertainty,
   label_column_width,
-  round_to_n_digits,
 } from 'src/utils/plots';
 import PullChartEntry from 'src/components/charts/PullChartEntry.vue';
 import XAxisLabel from 'src/components/charts/XAxisLabel.vue';
-
-const { highlight, unhighlight, ishighlighted, highlighted_index } =
-  useHighlighted();
 
 const props = defineProps<{
   id: number;
@@ -122,7 +117,6 @@ const xaxis_path = axis_path(
             :value_x="value_x"
             :format="format(np_index)"
             :np_index="np_index"
-            :isnothighlighted="!ishighlighted(np_index)"
           />
         </template>
         <path fill="none" stroke="black" :d="xaxis_path"></path>
@@ -142,24 +136,3 @@ const xaxis_path = axis_path(
     </svg>
   </div>
 </template>
-
-<style scoped>
-circle.isnothighlighted {
-  fill-opacity: 0.3;
-  transition: fill-opacity 0.5s ease;
-}
-
-line.isnothighlighted {
-  stroke-opacity: 0.3;
-  transition: fill-opacity 0.5s ease;
-}
-
-text.isnothighlighted {
-  fill: grey;
-  transition: fill 0.5s ease;
-}
-
-rect.ishighlighted {
-  stroke-opacity: 1;
-}
-</style>

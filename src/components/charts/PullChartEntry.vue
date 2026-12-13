@@ -14,12 +14,17 @@ const props = defineProps<{
   label_width: number;
   value_x: number;
   format: (value: number, uncertainty: number) => string;
-  isnothighlighted: boolean;
 }>();
 
 const workspace_store = useWorkspaceStore(props.id)();
 
 const value = computed(() => workspace_store.nps.bestfit[props.np_index]);
+// once a parameter is moved, a hollow marker stays at its fit value
+const fit_value = computed(
+  () => workspace_store.fitresults.bestfit[props.np_index]
+);
+const moved = computed(() => value.value !== fit_value.value);
+const fit_x = computed(() => props.to_x(fit_value.value));
 const uncertainty = computed(
   () => workspace_store.nps.uncertainty[props.np_index]
 );
@@ -59,28 +64,40 @@ function stop_scroll(): void {
 const scroll_duration = computed(() => Math.abs(shift.value) / 40 / 0.7 + 0.1);
 const x_position = ref(props.to_x(value.value));
 
-let start_mouse_x = 0;
+let dragging = false;
+let start_pointer_x = 0;
 let start_position = 0;
+let latest_pointer_x = 0;
+let frame = 0;
 
-function startDrag(event: MouseEvent): void {
+function startDrag(event: PointerEvent): void {
+  if (event.button !== 0) return;
   event.preventDefault();
-  start_mouse_x = event.clientX;
+  (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  dragging = true;
+  start_pointer_x = event.clientX;
   start_position = x_position.value;
-  window.addEventListener('mousemove', drag);
-  window.addEventListener('mouseup', endDrag);
 }
 
-function drag(event: MouseEvent): void {
-  x_position.value = clamp_x(start_position + event.clientX - start_mouse_x);
+function drag(event: PointerEvent): void {
+  if (!dragging) return;
+  latest_pointer_x = event.clientX;
+  frame ||= requestAnimationFrame(update);
+}
+
+function update(): void {
+  frame = 0;
+  x_position.value = clamp_x(
+    start_position + latest_pointer_x - start_pointer_x
+  );
   workspace_store.nps.bestfit[props.np_index] = props.from_x(x_position.value);
 }
 
 function endDrag(): void {
-  window.removeEventListener('mousemove', drag);
-  window.removeEventListener('mouseup', endDrag);
+  dragging = false;
 }
 
-onBeforeUnmount(endDrag);
+onBeforeUnmount(() => cancelAnimationFrame(frame));
 </script>
 
 <template>
@@ -99,7 +116,6 @@ onBeforeUnmount(endDrag);
       x="0"
       text-anchor="end"
       dominant-baseline="middle"
-      :class="{ isnothighlighted: isnothighlighted }"
     >
       <title>{{ np_name }}</title>
       {{ short_label(np_name) }}
@@ -132,22 +148,26 @@ onBeforeUnmount(endDrag);
       </g>
     </template>
   </g>
-  <text
-    :x="value_x"
-    :y="y"
-    dominant-baseline="middle"
-    class="value"
-    :class="{ isnothighlighted: isnothighlighted }"
-  >
+  <text :x="value_x" :y="y" dominant-baseline="middle" class="value">
     {{ format(value, uncertainty) }}
   </text>
+  <circle
+    v-if="moved && fit_x >= x_min - 0.5 && fit_x <= x_max + 0.5"
+    :cx="fit_x"
+    :cy="y"
+    r="5"
+    fill="white"
+    stroke="grey"
+    stroke-width="1.5"
+  >
+    <title>best-fit result</title>
+  </circle>
   <circle
     v-if="in_range"
     :cx="x_position"
     :cy="y"
-    fill="black"
+    :style="{ fill: moved ? 'var(--q-primary)' : 'black' }"
     r="5"
-    :class="{ isnothighlighted: isnothighlighted }"
   />
   <line
     :x1="clamp_x(to_x(value - uncertainty))"
@@ -155,7 +175,6 @@ onBeforeUnmount(endDrag);
     :y1="y"
     :y2="y"
     stroke="black"
-    :class="{ isnothighlighted: isnothighlighted }"
   />
   <rect
     v-if="in_range"
@@ -166,27 +185,15 @@ onBeforeUnmount(endDrag);
     fill-opacity="0"
     stroke-opacity="0"
     stroke="black"
-    @mousedown="startDrag"
+    @pointerdown="startDrag"
+    @pointermove="drag"
+    @pointerup="endDrag"
+    @pointercancel="endDrag"
     class="nprect"
   />
 </template>
 
 <style scoped>
-circle.isnothighlighted {
-  fill-opacity: 0.3;
-  transition: fill-opacity 0.5s ease;
-}
-
-line.isnothighlighted {
-  stroke-opacity: 0.3;
-  transition: fill-opacity 0.5s ease;
-}
-
-text.isnothighlighted {
-  fill: grey;
-  transition: fill 0.5s ease;
-}
-
 text.value {
   font-variant-numeric: tabular-nums;
 }
@@ -205,6 +212,10 @@ text.value {
 
 text.scrolling {
   animation: np-label-scroll linear infinite alternate;
+}
+
+rect.nprect {
+  touch-action: none;
 }
 
 rect.nprect:hover {

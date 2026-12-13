@@ -1,21 +1,20 @@
 import { defineStore } from 'pinia';
+import type { Raw } from 'vue';
 import { Notify } from 'quasar';
 import { useStoreIDStore } from 'src/stores/storeid';
 import { useChannelStore } from 'src/stores/channel';
 import {
   IFitResults,
   INormFactor,
+  IParameter,
   ITaskResults,
   IWorkspace,
   IWorkspaceState,
   IChannel,
 } from '../interfaces';
 import { color_scheme } from '../utils/colors';
-import {
-  constraints,
-  minus_two_log_likelihood,
-  pull_scale,
-} from 'src/core/likelihood';
+import { constraints, pull_scale } from 'src/core/likelihood';
+import { build_model, type Model } from 'src/core/model';
 
 export const useWorkspaceStore = function (id: number) {
   return defineStore('workspace' + id, {
@@ -74,23 +73,24 @@ export const useWorkspaceStore = function (id: number) {
         }
         return process_yields;
       },
+      measurement_parameters(state): Map<string, IParameter> {
+        // the measurement's parameter settings by name
+        return new Map(
+          state.workspace.measurements[0].config.parameters.map((p) => [
+            p.name,
+            p,
+          ])
+        );
+      },
       normfactors(state) {
-        const normfactor_names: string[] = [];
-        for (const channel of state.channels) {
-          normfactor_names.push(
-            ...channel.normfactor_names.filter(
-              (name) => !normfactor_names.includes(name)
-            )
-          );
-        }
+        const normfactor_names = [
+          ...new Set<string>(state.channels.flatMap((c) => c.normfactor_names)),
+        ];
 
         const factors = {} as { [key: string]: INormFactor };
         for (const normfactor_name of normfactor_names) {
           // parameters at their default settings may be left out of the measurement
-          const parameter =
-            state.workspace.measurements[0].config.parameters.find((p) => {
-              return p.name === normfactor_name;
-            });
+          const parameter = this.measurement_parameters.get(normfactor_name);
           factors[normfactor_name] = {
             name: normfactor_name,
             fixed: parameter?.fixed ?? false,
@@ -99,27 +99,14 @@ export const useWorkspaceStore = function (id: number) {
         }
         return factors;
       },
-      parameter_values(state) {
-        return (postfit: boolean): { [name: string]: number } => {
-          const values: { [name: string]: number } = {};
-          if (postfit) {
-            state.nps.labels.forEach((label, index) => {
-              values[label] = state.nps.bestfit[index];
-            });
-            return values;
-          }
-          for (const parameter of state.workspace.measurements[0].config
-            .parameters) {
-            const inits = parameter.inits ?? [];
-            inits.forEach((value, index) => {
-              values[`${parameter.name}[${index}]`] = value;
-            });
-            if (inits.length === 1) {
-              values[parameter.name] = inits[0];
-            }
-          }
-          return values;
-        };
+      model(state): Raw<Model> {
+        return build_model(state.workspace, state.nps, state.fitresults);
+      },
+      parameters_changed(state): boolean {
+        // whether any parameter was moved away from the fit result
+        return (state.nps.bestfit ?? []).some(
+          (value, index) => value !== state.fitresults.bestfit[index]
+        );
       },
       constraints(state) {
         return constraints(state.workspace);
@@ -180,47 +167,26 @@ export const useWorkspaceStore = function (id: number) {
         );
       },
       pull_indices(): number[] {
+        const factors = new Set(this.factor_indices);
         return this.nps.labels
           .map((_, index) => index)
           .filter(
-            (index) =>
-              !this.factor_indices.includes(index) &&
-              !this.fixed_indices.has(index)
+            (index) => !factors.has(index) && !this.fixed_indices.has(index)
           );
       },
-      parameter_bounds(state) {
+      parameter_bounds() {
         return (label: string): [number, number] => {
           const match = label.match(/^(.*)\[(\d+)\]$/);
           const name = match ? match[1] : label;
           const index = match ? Number(match[2]) : 0;
-          const parameter =
-            state.workspace.measurements[0].config.parameters.find(
-              (p) => p.name === name
-            );
-          const bounds = parameter?.bounds?.[index];
+          const bounds = this.measurement_parameters.get(name)?.bounds?.[index];
           return bounds?.length === 2 ? [bounds[0], bounds[1]] : [0, 10];
         };
       },
-      best_fit_likelihood(): number {
-        const values: { [name: string]: number } = {};
-        this.fitresults.labels.forEach((label, index) => {
-          values[label] = this.fitresults.bestfit[index];
-        });
-        return minus_two_log_likelihood(
-          this.workspace,
-          values,
-          this.constraints
-        );
-      },
       likelihood_change(): number {
-        // change of -2 log L from the fit result to the (dragged) parameters;
-        // 0 at the fit result, and it should not become negative
+        // change of -2 log L from the fit result to the (dragged) parameters
         return (
-          minus_two_log_likelihood(
-            this.workspace,
-            this.parameter_values(true),
-            this.constraints
-          ) - this.best_fit_likelihood
+          this.model.current_likelihood.value - this.model.best_likelihood.value
         );
       },
       colors(): { [key: string]: string } {
@@ -239,13 +205,9 @@ export const useWorkspaceStore = function (id: number) {
         return color_per_process;
       },
       modifier_names(): string[] {
-        const names = [] as string[];
-        for (const channel of this.channels) {
-          names.push(
-            ...channel.modifier_names.filter((name) => !names.includes(name))
-          );
-        }
-        return names;
+        return [
+          ...new Set<string>(this.channels.flatMap((c) => c.modifier_names)),
+        ];
       },
       number_of_processes(): number {
         return this.process_names.length;
