@@ -68,11 +68,11 @@ onBeforeUnmount(() => {
       }"
     >
       <div class="fit-column pulls">
-        <PullChart :id="id" />
         <FactorChart
           v-if="workspace_store.shown_factor_indices.length > 0"
           :id="id"
         />
+        <PullChart :id="id" />
       </div>
       <div class="fit-column data-mc">
         <StackedChart
