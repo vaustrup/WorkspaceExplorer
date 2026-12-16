@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { reactive, computed } from 'vue';
+import { useQuasar } from 'quasar';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
-import { axis_path } from 'src/utils/plots';
+import {
+  axis_path,
+  compact_label_length,
+  label_column_width,
+  max_label_length,
+  short_label,
+} from 'src/utils/plots';
 
 const props = defineProps<{
   id: number;
 }>();
 
 const workspace_store = useWorkspaceStore(props.id)();
+const $q = useQuasar();
 
 // highlight NPs on mouseover
 const state = reactive({
@@ -59,12 +67,34 @@ const correlated_nps = computed(() => {
 });
 
 const size = 25;
-const label_size = 250;
 const label_offset = 10;
 const zlabel_size = 40;
-const height =
-  correlated_nps.value.length * size + label_size + 2 * label_offset;
-const width = height + 3 * label_offset + size + zlabel_size;
+const n = computed(() => correlated_nps.value.length);
+const label_length = computed(() =>
+  $q.screen.lt.sm ? compact_label_length : max_label_length
+);
+const label = (np_index: number) =>
+  short_label(workspace_store.fitresults.labels[np_index], label_length.value);
+// as wide as the longest (shortened) name, for both axes
+const label_size = computed(
+  () =>
+    label_column_width(
+      correlated_nps.value.map((i) => workspace_store.fitresults.labels[i]),
+      false,
+      label_length.value
+    ) - 12
+);
+const matrix_size = computed(() => n.value * size);
+const height = computed(
+  () => matrix_size.value + label_size.value + 2 * label_offset
+);
+const width = computed(
+  () => height.value + 3 * label_offset + size + zlabel_size
+);
+// left edge of the colour scale
+const zaxis_x = computed(
+  () => label_size.value + label_offset * 3 + matrix_size.value
+);
 
 function get_correlation(np1_index: number, np2_index: number): number {
   return workspace_store.fitresults.correlations[np1_index][np2_index];
@@ -89,20 +119,22 @@ function get_opacity(np1_index: number, np2_index: number): number {
 }
 
 const ztick = [1.0, 0.75, 0.5, 0.25, 0.0, -0.25, -0.5, -0.75, -1.0];
-const z_height = height - label_size - 2 * label_offset;
-const z_ticks = [
-  ...Array(ztick.length)
-    .fill(0)
-    .map((_, i) => i * (z_height / (ztick.length - 1))),
-];
-const zaxis_path = axis_path(
-  label_size + label_offset * 3 + correlated_nps.value.length * size + size,
-  0,
-  z_height,
-  z_ticks,
-  false,
-  false
+const zaxis_path = computed(() =>
+  axis_path(
+    zaxis_x.value + size,
+    0,
+    matrix_size.value,
+    ztick.map((_, i) => (i * matrix_size.value) / (ztick.length - 1)),
+    false,
+    false
+  )
 );
+
+// the axes are shown again in strips that stick to the edges of the
+// scrolling area (as copies, with <use>, of the parts of the chart)
+const part_id = (part: string) => `correlationchart-${props.id}-${part}`;
+const grey_unless = (highlighted: boolean) =>
+  highlighted ? undefined : 'grey';
 </script>
 
 <template>
@@ -111,106 +143,175 @@ const zaxis_path = axis_path(
       :svg_id="'correlationchart' + workspace_store.name"
       :id="id"
     />
-    <svg
-      :width="width"
-      :height="height"
-      :id="'svg_correlationchart' + workspace_store.name"
-    >
-      <defs>
-        <linearGradient id="gradient" x1="0" x2="0" y1="1" y2="0">
-          <stop offset="0%" stop-color="red" stop-opacity="1" />
-          <stop offset="50%" stop-color="white" stop-opacity="0" />
-          <stop offset="100%" stop-color="blue" stop-opacity="1" />
-        </linearGradient>
-      </defs>
-      <g :transform="'translate(0,' + label_offset + ')'">
-        <template v-for="(np1_index, index1) in correlated_nps">
-          <rect
-            v-for="(np2_index, index2) in correlated_nps"
-            :key="
-              workspace_store.fitresults.labels[np1_index] +
-              workspace_store.fitresults.labels[np2_index]
-            "
-            :fill="get_color(np1_index, np2_index)"
-            :fill-opacity="get_opacity(np1_index, np2_index)"
-            :height="size"
-            :width="size"
-            :x="size * index2 + label_size + label_offset"
-            :y="size * index1"
-            stroke-opacity="0"
-            stroke="black"
-            @mouseover="highlight(np1_index, np2_index)"
-            @mouseleave="unhighlight"
-            :class="{
-              ishighlighted:
-                np1_index === state.highlighted_np_index1 &&
-                np2_index === state.highlighted_np_index2,
-            }"
+    <div class="correlation-scroll">
+      <div class="correlation-layers">
+        <svg
+          :width="width"
+          :height="height"
+          :id="'svg_correlationchart' + workspace_store.name"
+        >
+          <defs>
+            <linearGradient
+              :id="part_id('gradient')"
+              x1="0"
+              x2="0"
+              y1="1"
+              y2="0"
+            >
+              <stop offset="0%" stop-color="red" stop-opacity="1" />
+              <stop offset="50%" stop-color="white" stop-opacity="0" />
+              <stop offset="100%" stop-color="blue" stop-opacity="1" />
+            </linearGradient>
+          </defs>
+          <g :transform="'translate(0,' + label_offset + ')'">
+            <template v-for="(np1_index, index1) in correlated_nps">
+              <rect
+                v-for="(np2_index, index2) in correlated_nps"
+                :key="
+                  workspace_store.fitresults.labels[np1_index] +
+                  workspace_store.fitresults.labels[np2_index]
+                "
+                :fill="get_color(np1_index, np2_index)"
+                :fill-opacity="get_opacity(np1_index, np2_index)"
+                :height="size"
+                :width="size"
+                :x="size * index2 + label_size + label_offset"
+                :y="size * index1"
+                stroke-opacity="0"
+                stroke="black"
+                @mouseover="highlight(np1_index, np2_index)"
+                @mouseleave="unhighlight"
+                :class="{
+                  ishighlighted:
+                    np1_index === state.highlighted_np_index1 &&
+                    np2_index === state.highlighted_np_index2,
+                }"
+              >
+                <title>
+                  {{
+                    'NP1: ' +
+                    workspace_store.fitresults.labels[np1_index] +
+                    '\nNP2: ' +
+                    workspace_store.fitresults.labels[np2_index] +
+                    '\nCorrelation: ' +
+                    get_correlation(np1_index, np2_index)
+                  }}
+                </title>
+              </rect>
+            </template>
+          </g>
+          <g
+            :id="part_id('ylabels')"
+            :transform="'translate(0,' + label_offset + ')'"
           >
-            <title>
-              {{
-                'NP1: ' +
-                workspace_store.fitresults.labels[np1_index] +
-                '\nNP2: ' +
-                workspace_store.fitresults.labels[np2_index] +
-                '\nCorrelation: ' +
-                get_correlation(np1_index, np2_index)
-              }}
-            </title>
-          </rect>
-        </template>
-        <text
-          v-for="(np1_index, index1) in correlated_nps"
-          :key="'ylabel' + np1_index"
-          :x="label_size"
-          text-anchor="end"
-          :y="size * index1 + 0.5 * size"
-          dominant-baseline="middle"
-          :class="{
-            isnothighlighted:
-              np1_index !== state.highlighted_np_index1 &&
-              state.highlighted_np_index1 !== -999,
-          }"
+            <text
+              v-for="(np1_index, index1) in correlated_nps"
+              :key="'ylabel' + np1_index"
+              :x="label_size"
+              text-anchor="end"
+              :y="size * index1 + 0.5 * size"
+              dominant-baseline="middle"
+              :fill="
+                grey_unless(
+                  np1_index === state.highlighted_np_index1 ||
+                    state.highlighted_np_index1 === -999
+                )
+              "
+            >
+              <title>{{ workspace_store.fitresults.labels[np1_index] }}</title>
+              {{ label(np1_index) }}
+            </text>
+          </g>
+          <g
+            :id="part_id('xlabels')"
+            :transform="'translate(0,' + label_offset + ')'"
+          >
+            <text
+              v-for="(np2_index, index2) in correlated_nps"
+              :key="'xlabel' + np2_index"
+              :x="-matrix_size - label_offset"
+              text-anchor="end"
+              :y="label_size + label_offset + size * index2 + 0.5 * size"
+              dominant-baseline="middle"
+              transform="rotate(-90)"
+              :fill="
+                grey_unless(
+                  np2_index === state.highlighted_np_index2 ||
+                    state.highlighted_np_index2 === -999
+                )
+              "
+            >
+              <title>{{ workspace_store.fitresults.labels[np2_index] }}</title>
+              {{ label(np2_index) }}
+            </text>
+          </g>
+          <g
+            :id="part_id('zaxis')"
+            :transform="'translate(0,' + label_offset + ')'"
+          >
+            <rect
+              :x="zaxis_x"
+              y="0"
+              :width="size"
+              :height="matrix_size"
+              :fill="`url(#${part_id('gradient')})`"
+            />
+            <path fill="none" stroke="#000" :d="zaxis_path"></path>
+            <text
+              v-for="(tick, index) of ztick"
+              :key="'ztick' + tick"
+              :x="zaxis_x + label_offset + size"
+              :y="(index * matrix_size) / (ztick.length - 1)"
+              dominant-baseline="middle"
+            >
+              {{ tick }}
+            </text>
+          </g>
+        </svg>
+        <svg
+          class="sticky-left"
+          :width="label_size + label_offset"
+          :height="matrix_size + label_offset"
         >
-          {{ workspace_store.fitresults.labels[np1_index] }}
-        </text>
-        <text
-          v-for="(np2_index, index2) in correlated_nps"
-          :key="'xlabel' + np2_index"
-          :x="-correlated_nps.length * size - label_offset"
-          text-anchor="end"
-          :y="label_size + label_offset + size * index2 + 0.5 * size"
-          dominant-baseline="middle"
-          transform="rotate(-90)"
-          :class="{
-            isnothighlighted:
-              np2_index !== state.highlighted_np_index2 &&
-              state.highlighted_np_index2 !== -999,
-          }"
+          <rect width="100%" height="100%" fill="white" />
+          <use :href="'#' + part_id('ylabels')" />
+        </svg>
+        <svg
+          class="sticky-right"
+          :width="width - zaxis_x"
+          :height="matrix_size + 2 * label_offset"
+          :viewBox="`${zaxis_x} 0 ${width - zaxis_x} ${
+            matrix_size + 2 * label_offset
+          }`"
         >
-          {{ workspace_store.fitresults.labels[np2_index] }}
-        </text>
-        <rect
-          :x="label_size + label_offset * 3 + correlated_nps.length * size"
-          y="0"
-          :width="size"
-          :height="correlated_nps.length * size"
-          fill="url(#gradient)"
+          <rect :x="zaxis_x" width="100%" height="100%" fill="white" />
+          <use :href="'#' + part_id('zaxis')" />
+        </svg>
+        <svg
+          class="sticky-bottom"
+          :width="width"
+          :height="label_size + label_offset"
+          :viewBox="`0 ${height - label_size - label_offset} ${width} ${
+            label_size + label_offset
+          }`"
+        >
+          <rect
+            :y="height - label_size - label_offset"
+            width="100%"
+            height="100%"
+            fill="white"
+          />
+          <use :href="'#' + part_id('xlabels')" />
+        </svg>
+        <div
+          class="sticky-corner"
+          :style="{
+            width: label_size + label_offset + 'px',
+            height: label_size + label_offset + 'px',
+          }"
         />
-        <path fill="none" stroke="#000" :d="zaxis_path"></path>
-        <text
-          v-for="(tick, index) of ztick"
-          :key="'ztick' + tick"
-          :x="
-            label_size + label_offset * 4 + correlated_nps.length * size + size
-          "
-          :y="(index * z_height) / (ztick.length - 1)"
-          dominant-baseline="middle"
-        >
-          {{ tick }}
-        </text>
-      </g>
-    </svg>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -219,8 +320,55 @@ rect.ishighlighted {
   stroke-opacity: 1;
 }
 
-text.isnothighlighted {
-  fill: grey;
+text {
   transition: fill 0.5s ease;
+}
+
+/* scrolls in both directions, with the axes sticking to its edges */
+.correlation-scroll {
+  overflow: auto;
+  max-width: 100%;
+  width: fit-content;
+  max-height: 85dvh;
+}
+
+.correlation-layers {
+  display: grid;
+  width: max-content;
+}
+
+.correlation-layers > * {
+  grid-area: 1 / 1;
+}
+
+.sticky-left {
+  position: sticky;
+  left: 0;
+  align-self: start;
+  z-index: 1;
+}
+
+.sticky-right {
+  position: sticky;
+  right: 0;
+  align-self: start;
+  justify-self: end;
+  z-index: 1;
+}
+
+.sticky-bottom {
+  position: sticky;
+  bottom: 0;
+  align-self: end;
+  z-index: 1;
+}
+
+.sticky-corner {
+  position: sticky;
+  left: 0;
+  bottom: 0;
+  align-self: end;
+  background: white;
+  z-index: 2;
 }
 </style>

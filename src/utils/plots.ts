@@ -87,8 +87,11 @@ export function compact_plot_width(
 }
 
 // compact: also wide enough for the value, which is shown below the name
-export function label_column_width(labels: string[], compact = false): number {
-  const max_length = compact ? compact_label_length : max_label_length;
+export function label_column_width(
+  labels: string[],
+  compact = false,
+  max_length = compact ? compact_label_length : max_label_length
+): number {
   return Math.ceil(
     Math.max(
       compact ? 100 : 50,
