@@ -15,10 +15,6 @@ const popup = ref<InstanceType<typeof QPopupEdit>>();
 async function edit_process_title(): Promise<void> {
   popup.value?.show();
 }
-
-async function update_download_buttons(): Promise<void> {
-  workspace_store.update_all_svg_urls();
-}
 </script>
 
 <template>
@@ -31,9 +27,6 @@ async function update_download_buttons(): Promise<void> {
           v-model="workspace_store.channels[channel_id]._title"
           auto-save
           v-slot="scope"
-          @hide="
-            update_download_buttons();
-          "
         >
           <q-input
             v-model="scope.value"

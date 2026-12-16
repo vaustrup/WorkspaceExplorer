@@ -569,10 +569,7 @@ const ylabels_top = computed(() => legend_height.value - padding);
         />
       </div>
     </div>
-    <DownloadHelper
-      :svg_id="'modifierstructure' + workspace_store.name"
-      :id="id"
-    />
+    <DownloadHelper :svg_id="'modifierstructure' + workspace_store.name" />
   </div>
 </template>
 

@@ -22,10 +22,6 @@ const color = ref(workspace_store.colors[props.process_name]);
 function edit_process_color(): void {
   workspace_store.process_color_index[props.process_name] = color.value;
 }
-
-async function update_download_buttons(): Promise<void> {
-  workspace_store.update_all_svg_urls();
-}
 </script>
 
 <template>
@@ -38,9 +34,6 @@ async function update_download_buttons(): Promise<void> {
           v-model="workspace_store.process_title_index[process_name]"
           auto-save
           v-slot="scope"
-          @hide="
-            update_download_buttons();
-          "
         >
           <q-input
             v-model="scope.value"
@@ -60,7 +53,7 @@ async function update_download_buttons(): Promise<void> {
         icon="o_color_lens"
         :style="'color: white; background-color: ' + color"
       >
-        <q-popup-proxy @before-hide="update_download_buttons()">
+        <q-popup-proxy>
           <q-color
             v-model="color"
             @update:model-value="edit_process_color()"

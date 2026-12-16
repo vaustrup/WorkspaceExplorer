@@ -268,7 +268,6 @@ const down_variation = computed(() => {
       :svg_id="
         'systematicchart' + workspace_store.name + channel.title + modifier_name
       "
-      :id="id"
     />
   </div>
 </template>
