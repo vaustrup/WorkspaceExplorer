@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useQuasar } from 'quasar';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import PullChart from 'src/components/charts/PullChart.vue';
@@ -41,6 +48,26 @@ watch(shown_column, async (column: Column, previous: Column) => {
   }
 });
 
+// on phones the pull and factor charts are fitted into the column's width
+const pulls_column = ref<HTMLElement>();
+const pulls_width = ref(0);
+const column_observer = new ResizeObserver(() => {
+  // 0 while the column is hidden: the charts keep their size meanwhile
+  pulls_width.value = pulls_column.value?.clientWidth || pulls_width.value;
+});
+// the column only exists once the workspace is fitted
+watch(pulls_column, (element, previous) => {
+  if (previous) {
+    column_observer.unobserve(previous);
+  }
+  if (element) {
+    column_observer.observe(element);
+  }
+});
+const compact_width = computed(() =>
+  $q.screen.lt.sm && pulls_width.value > 0 ? pulls_width.value : undefined
+);
+
 const header_height = ref(0);
 const toolbar = ref<HTMLElement>();
 const toolbar_height = ref(0);
@@ -58,10 +85,12 @@ onMounted(() => {
   if (toolbar.value) {
     resize_observer.observe(toolbar.value);
   }
+
 });
 onBeforeUnmount(() => {
   window.removeEventListener('resize', measure_header);
   resize_observer.disconnect();
+  column_observer.disconnect();
 });
 </script>
 
@@ -116,13 +145,15 @@ onBeforeUnmount(() => {
     >
       <div
         v-show="!$q.screen.lt.sm || shown_column === 'pulls'"
+        ref="pulls_column"
         class="fit-column pulls"
       >
         <FactorChart
           v-if="workspace_store.shown_factor_indices.length > 0"
           :id="id"
+          :compact_width="compact_width"
         />
-        <PullChart :id="id" />
+        <PullChart :id="id" :compact_width="compact_width" />
       </div>
       <div
         v-show="!$q.screen.lt.sm || shown_column === 'data-mc'"

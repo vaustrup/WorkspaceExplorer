@@ -4,6 +4,8 @@ import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
 import {
   axis_path,
+  compact_plot_width,
+  compact_row_height,
   format_with_uncertainty,
   label_column_width,
 } from 'src/utils/plots';
@@ -15,17 +17,21 @@ import XAxisLabel from 'src/components/charts/XAxisLabel.vue';
 // within their bounds and the axis, like the pulls.
 const props = defineProps<{
   id: number;
+  // on narrow screens: the width the chart has to fit into
+  compact_width?: number;
 }>();
 
 const workspace_store = useWorkspaceStore(props.id)();
 
-const height_per_entry = 25;
-// as wide as the pull chart's axis
-const plot_width = 300;
+const compact = computed(() => props.compact_width !== undefined);
+const height_per_entry = computed(() =>
+  compact.value ? compact_row_height : 25
+);
 const ylabel_offset = 10;
 
 const height = computed(
-  () => workspace_store.shown_factor_indices.length * height_per_entry + 100
+  () =>
+    workspace_store.shown_factor_indices.length * height_per_entry.value + 100
 );
 // the same for the pull and factor charts, so that their axes line up
 const ylabel_width = computed(() =>
@@ -33,20 +39,34 @@ const ylabel_width = computed(() =>
     [
       ...workspace_store.pull_indices,
       ...workspace_store.shown_factor_indices,
-    ].map((i) => workspace_store.nps.labels[i])
+    ].map((i) => workspace_store.nps.labels[i]),
+    compact.value
   )
 );
-// numerical value and uncertainty, right of the plot
-const value_x = ylabel_offset + plot_width + 15;
+// as wide as the pull chart's axis
+const plot_width = computed(() =>
+  props.compact_width === undefined
+    ? 300
+    : compact_plot_width(props.compact_width, ylabel_width.value, ylabel_offset)
+);
+// numerical value and uncertainty, right of the plot (or below the name)
+const value_x = computed(() => ylabel_offset + plot_width.value + 15);
 const value_width = 110;
-const width = computed(() => ylabel_width.value + value_x + value_width);
+const width = computed(() =>
+  compact.value
+    ? ylabel_width.value + value_x.value
+    : ylabel_width.value + value_x.value + value_width
+);
 
 const format = format_with_uncertainty;
 
-// a step of 1, 2 or 5 times a power of ten, for about 4 to 10 ticks
-function tick_step(range: number): number {
+// a step of 1, 2 or 5 times a power of ten, for at most max_ticks ticks
+// (fewer on narrow screens)
+function tick_step(range: number, max_ticks: number): number {
   const power = 10 ** Math.floor(Math.log10(range / 4));
-  return [1, 2, 5, 10].map((f) => f * power).find((s) => range / s <= 10)!;
+  return [1, 2, 5, 10, 20]
+    .map((f) => f * power)
+    .find((s) => range / s <= max_ticks)!;
 }
 
 const max_value = 10;
@@ -56,7 +76,7 @@ const axis = computed(() => {
     high = Math.max(high, 1.1 * workspace_store.fitresults.bestfit[i]);
   }
   high = Math.min(high, max_value);
-  const step = tick_step(high);
+  const step = tick_step(high, compact.value ? 5 : 10);
   high = Math.min(Math.ceil(high / step) * step, max_value);
   const ticks = [];
   for (let tick = 0; tick <= high + step / 2; tick += step) {
@@ -68,11 +88,11 @@ const axis = computed(() => {
 
 function to_x(value: number): number {
   const { low, high } = axis.value;
-  return ylabel_offset + ((value - low) / (high - low)) * plot_width;
+  return ylabel_offset + ((value - low) / (high - low)) * plot_width.value;
 }
 function from_x(x: number): number {
   const { low, high } = axis.value;
-  return low + ((x - ylabel_offset) / plot_width) * (high - low);
+  return low + ((x - ylabel_offset) / plot_width.value) * (high - low);
 }
 
 function x_limits(np_index: number): [number, number] {
@@ -89,7 +109,7 @@ const xaxis_path = computed(() =>
   axis_path(
     ylabel_offset,
     height.value - 100,
-    plot_width + ylabel_offset,
+    plot_width.value + ylabel_offset,
     axis.value.ticks.map((tick) => to_x(tick) - ylabel_offset),
     true,
     true
@@ -104,6 +124,7 @@ const xaxis_path = computed(() =>
       :width="width"
       :height="height"
       :id="'svg_factorchart' + workspace_store.name"
+      class="draggable-chart"
     >
       <g :transform="`translate(${ylabel_width}, 10)`">
         <line
@@ -129,6 +150,8 @@ const xaxis_path = computed(() =>
             :value_x="value_x"
             :format="format"
             :np_index="np_index"
+            :row_height="height_per_entry"
+            :compact="compact"
           />
         </template>
         <path fill="none" stroke="black" :d="xaxis_path"></path>
@@ -148,3 +171,10 @@ const xaxis_path = computed(() =>
     </svg>
   </div>
 </template>
+
+<style scoped>
+/* horizontal drags move parameters instead of scrolling (on touch screens) */
+.draggable-chart {
+  touch-action: pan-y;
+}
+</style>

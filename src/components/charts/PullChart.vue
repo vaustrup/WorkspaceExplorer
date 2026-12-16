@@ -4,6 +4,8 @@ import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
 import {
   axis_path,
+  compact_plot_width,
+  compact_row_height,
   format_with_uncertainty,
   label_column_width,
 } from 'src/utils/plots';
@@ -12,42 +14,62 @@ import XAxisLabel from 'src/components/charts/XAxisLabel.vue';
 
 const props = defineProps<{
   id: number;
+  // on narrow screens: the width the chart has to fit into
+  compact_width?: number;
 }>();
 
 const workspace_store = useWorkspaceStore(props.id)();
 
-const height_per_entry = 25;
+const compact = computed(() => props.compact_width !== undefined);
+const height_per_entry = computed(() =>
+  compact.value ? compact_row_height : 25
+);
 
 // normfactors and shapefactors have no prefit uncertainty and are shown in
 // the factor chart instead
 const height = computed(() => {
-  return workspace_store.pull_indices.length * height_per_entry + 100;
+  return workspace_store.pull_indices.length * height_per_entry.value + 100;
 });
 
-const sigma_width = 75;
-const two_sigma_width = 2 * sigma_width;
-const four_sigma_width = 4 * sigma_width;
 const ylabel_width = computed(() =>
   label_column_width(
     [
       ...workspace_store.pull_indices,
       ...workspace_store.shown_factor_indices,
-    ].map((i) => workspace_store.nps.labels[i])
+    ].map((i) => workspace_store.nps.labels[i]),
+    compact.value
   )
 );
 const ylabel_offset = 10;
-const value_x = four_sigma_width + ylabel_offset + 15;
+const sigma_width = computed(() =>
+  props.compact_width === undefined
+    ? 75
+    : compact_plot_width(
+        props.compact_width,
+        ylabel_width.value,
+        ylabel_offset
+      ) / 4
+);
+const two_sigma_width = computed(() => 2 * sigma_width.value);
+const four_sigma_width = computed(() => 4 * sigma_width.value);
+const value_x = computed(() => four_sigma_width.value + ylabel_offset + 15);
 const value_width = 110;
-const width = computed(() => ylabel_width.value + value_x + value_width);
+const width = computed(() =>
+  compact.value
+    ? ylabel_width.value + value_x.value
+    : ylabel_width.value + value_x.value + value_width
+);
 
-const centre_x = two_sigma_width + ylabel_offset;
+const centre_x = computed(() => two_sigma_width.value + ylabel_offset);
 function to_x(np_index: number): (value: number) => number {
   const { centre, sigma } = workspace_store.pull_scales[np_index];
-  return (value) => centre_x + ((value - centre) / sigma) * sigma_width;
+  const [x0, w] = [centre_x.value, sigma_width.value];
+  return (value) => x0 + ((value - centre) / sigma) * w;
 }
 function from_x(np_index: number): (x: number) => number {
   const { centre, sigma } = workspace_store.pull_scales[np_index];
-  return (x) => centre + (sigma * (x - centre_x)) / sigma_width;
+  const [x0, w] = [centre_x.value, sigma_width.value];
+  return (x) => centre + (sigma * (x - x0)) / w;
 }
 function format(
   np_index: number
@@ -58,18 +80,20 @@ function format(
 }
 
 const number_of_ticks = 9;
-const x_ticks = [
-  ...Array(number_of_ticks)
-    .fill(0)
-    .map((_, i) => (i * sigma_width) / 2),
-];
-const xaxis_path = axis_path(
-  ylabel_offset,
-  height.value - 100,
-  four_sigma_width + ylabel_offset,
-  x_ticks,
-  true,
-  true
+// on narrow screens only the whole numbers are labelled
+const labelled = (i_tick: number) => !compact.value || i_tick % 2 === 1;
+const xaxis_path = computed(() =>
+  axis_path(
+    ylabel_offset,
+    height.value - 100,
+    four_sigma_width.value + ylabel_offset,
+    Array.from(
+      { length: number_of_ticks },
+      (_, i) => (i * sigma_width.value) / 2
+    ),
+    true,
+    true
+  )
 );
 </script>
 
@@ -80,6 +104,7 @@ const xaxis_path = axis_path(
       :width="width"
       :height="height"
       :id="'svg_pullchart' + workspace_store.name"
+      class="draggable-chart"
     >
       <g :transform="`translate(${ylabel_width}, 10)`">
         <rect
@@ -117,11 +142,14 @@ const xaxis_path = axis_path(
             :value_x="value_x"
             :format="format(np_index)"
             :np_index="np_index"
+            :row_height="height_per_entry"
+            :compact="compact"
           />
         </template>
         <path fill="none" stroke="black" :d="xaxis_path"></path>
         <text
           v-for="i_tick in number_of_ticks"
+          v-show="labelled(i_tick)"
           :key="'tick' + i_tick"
           :x="ylabel_offset + ((i_tick - 1) * sigma_width) / 2"
           :y="height - 80"
@@ -136,3 +164,10 @@ const xaxis_path = axis_path(
     </svg>
   </div>
 </template>
+
+<style scoped>
+/* horizontal drags move parameters instead of scrolling (on touch screens) */
+.draggable-chart {
+  touch-action: pan-y;
+}
+</style>
