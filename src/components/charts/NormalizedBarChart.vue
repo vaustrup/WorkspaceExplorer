@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
+import useAvailableWidth from 'src/composables/useAvailableWidth';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
 import useHighlighted from 'src/composables/useHighlighted';
@@ -30,13 +31,7 @@ const right_margin = 20;
 // the chart adapts to the width it has: on narrow screens the legend goes
 // below the bars, and the bars get the width that is left
 const root = ref<HTMLElement>();
-// until measured (the chart is hidden while its section is closed)
-const available_width = ref(1000);
-const observer = new ResizeObserver(() => {
-  available_width.value = root.value?.clientWidth || available_width.value;
-});
-onMounted(() => root.value && observer.observe(root.value));
-onBeforeUnmount(() => observer.disconnect());
+const available_width = useAvailableWidth(root, 1000);
 
 const label_length = computed(() => (available_width.value < 600 ? 14 : 25));
 const channel_label = (title: string) =>

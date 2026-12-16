@@ -179,14 +179,14 @@ const modifiers_to_display = computed(() => {
             />
           </div>
           <div
-            class="column"
+            class="column no-wrap"
             v-for="modifier_name in modifiers_to_display.slice(
               (current - 1) * syst_plots_per_page,
               current * syst_plots_per_page
             )"
             :key="modifier_name"
           >
-            <h3 style="text-align: center">{{ modifier_name }}</h3>
+            <h3 class="modifier-title">{{ modifier_name }}</h3>
             <HorizontalScrollArea height="550">
               <div
                 class="row"
@@ -252,5 +252,16 @@ h3 {
   .list-title {
     font-size: 1.5em;
   }
+
+  .modifier-title {
+    font-size: 1.3em;
+    line-height: 1.3;
+  }
+}
+
+/* long modifier names wrap instead of widening the page */
+.modifier-title {
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 </style>
