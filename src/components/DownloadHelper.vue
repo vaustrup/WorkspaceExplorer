@@ -1,31 +1,58 @@
 <script setup lang="ts">
+import { ref } from 'vue';
+import { Notify } from 'quasar';
+import { export_chart, type ExportFormat } from 'src/utils/export';
+
 const props = defineProps<{
   svg_id: string;
 }>();
 
+const formats: { format: ExportFormat; label: string }[] = [
+  { format: 'svg', label: 'SVG' },
+  { format: 'png', label: 'PNG' },
+  { format: 'pdf', label: 'PDF' },
+];
+
+const saving = ref(false);
+
 // the chart is saved as it is shown at the moment of the click
-function download(): void {
-  const svg = document.getElementById('svg_' + props.svg_id);
-  if (svg === null) {
-    return;
+async function download(format: ExportFormat): Promise<void> {
+  saving.value = true;
+  try {
+    await export_chart(props.svg_id, format);
+  } catch (error) {
+    console.log(error);
+    Notify.create({
+      message: `The chart could not be saved as ${format.toUpperCase()}.`,
+      color: 'negative',
+      icon: 'report_problem',
+      position: 'top',
+    });
+  } finally {
+    saving.value = false;
   }
-  const xml = new XMLSerializer().serializeToString(svg);
-  const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = props.svg_id + '.svg';
-  link.click();
-  // after the browser has started the download
-  setTimeout(() => URL.revokeObjectURL(url));
 }
 </script>
 
 <template>
   <q-btn
     icon="download"
-    title="Download as SVG"
-    aria-label="Download as SVG"
+    title="Download"
+    aria-label="Download"
+    :loading="saving"
     style="margin-left: 10px"
-    @click="download"
-  />
+  >
+    <q-menu auto-close>
+      <q-list dense>
+        <q-item
+          v-for="option in formats"
+          :key="option.format"
+          clickable
+          @click="download(option.format)"
+        >
+          <q-item-section>{{ option.label }}</q-item-section>
+        </q-item>
+      </q-list>
+    </q-menu>
+  </q-btn>
 </template>
