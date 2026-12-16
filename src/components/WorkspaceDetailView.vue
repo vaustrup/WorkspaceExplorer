@@ -68,7 +68,7 @@ const modifiers_to_display = computed(() => {
     >
       <q-expansion-item switch-toggle-side default-opened label="Summary">
         <div class="row justify-around">
-          <div class="col-3">
+          <div class="col-12 col-sm-4 col-md-3">
             <h3 class="list-title">Processes</h3>
             <q-list
               bordered
@@ -83,7 +83,7 @@ const modifiers_to_display = computed(() => {
               />
             </q-list>
           </div>
-          <div class="col-3">
+          <div class="col-12 col-sm-4 col-md-3">
             <h3 class="list-title">Regions</h3>
             <q-list
               bordered
@@ -98,7 +98,7 @@ const modifiers_to_display = computed(() => {
               />
             </q-list>
           </div>
-          <div class="col-3">
+          <div class="col-12 col-sm-4 col-md-3">
             <h3 class="list-title">Normalisation Factors</h3>
             <q-list
               bordered
@@ -239,5 +239,18 @@ h2 {
 
 h3 {
   font-size: 1.8em;
+}
+
+/* phones: smaller titles, so that long workspace names do not fill the screen */
+@media (max-width: 599px) {
+  h2 {
+    font-size: 1.5em;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .list-title {
+    font-size: 1.5em;
+  }
 }
 </style>
