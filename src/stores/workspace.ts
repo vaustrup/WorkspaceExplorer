@@ -24,7 +24,6 @@ export const useWorkspaceStore = function (id: number) {
         name: '' as string,
         process_title_index: {} as { [key: string]: string },
         process_color_index: {} as { [key: string]: string },
-        download_urls: {} as { [key: string]: string },
         loading: true as boolean,
         fitresults: {} as IFitResults,
         fitted: false as boolean,
@@ -246,7 +245,6 @@ export const useWorkspaceStore = function (id: number) {
         this.nps = {} as IFitResults;
         this.process_title_index = {} as { [key: string]: string };
         this.process_color_index = {} as { [key: string]: string };
-        this.download_urls = {} as { [key: string]: string };
         for (const channel of this.channels) {
           channel.cleanup();
         }
@@ -324,22 +322,6 @@ export const useWorkspaceStore = function (id: number) {
           };
           return poll();
         })();
-      },
-      set_svg_url(svg_id: string): void {
-        const svg = document.getElementById('svg_' + svg_id);
-        if (svg === null) {
-          this.download_urls[svg_id] = '';
-          return;
-        }
-        const xml = new XMLSerializer().serializeToString(svg);
-        const blob = new Blob([xml], { type: 'image/svg+xml' });
-        const url = window.URL.createObjectURL(blob);
-        this.download_urls[svg_id] = url;
-      },
-      update_all_svg_urls(): void {
-        for (const svg_id in this.download_urls) {
-          this.set_svg_url(svg_id);
-        }
       },
     },
   });

@@ -160,7 +160,6 @@ export interface IWorkspaceState {
   process_title_index: { [key: string]: string };
   channel_title_index: { [key: string]: string };
   process_color_index: { [key: string]: string };
-  download_urls: { [key: string]: string };
   loading: boolean;
   fitresults: IFitResults;
   fitted: boolean;

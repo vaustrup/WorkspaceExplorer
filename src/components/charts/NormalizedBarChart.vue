@@ -108,10 +108,7 @@ const height = computed(() => {
 
 <template>
   <div ref="root" class="chart-root">
-    <DownloadHelper
-      :svg_id="'normalizedbarchart' + workspace_store.name"
-      :id="id"
-    />
+    <DownloadHelper :svg_id="'normalizedbarchart' + workspace_store.name" />
     <svg
       :width="width"
       :height="height"

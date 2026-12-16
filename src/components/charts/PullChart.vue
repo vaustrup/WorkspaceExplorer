@@ -99,7 +99,7 @@ const xaxis_path = computed(() =>
 
 <template>
   <div>
-    <DownloadHelper :svg_id="'pullchart' + workspace_store.name" :id="id" />
+    <DownloadHelper :svg_id="'pullchart' + workspace_store.name" />
     <svg
       :width="width"
       :height="height"

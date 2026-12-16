@@ -168,10 +168,7 @@ const grey_unless = (highlighted: boolean) =>
 <template>
   <div>
     <TapPopup :popup="popup" />
-    <DownloadHelper
-      :svg_id="'correlationchart' + workspace_store.name"
-      :id="id"
-    />
+    <DownloadHelper :svg_id="'correlationchart' + workspace_store.name" />
     <div class="correlation-scroll">
       <div class="correlation-layers">
         <svg

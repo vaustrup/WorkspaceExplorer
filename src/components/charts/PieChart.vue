@@ -88,7 +88,6 @@ const height = computed(() => {
     </svg>
     <DownloadHelper
       :svg_id="'piechart' + workspace_store.name + channel.name"
-      :id="id"
     />
   </div>
 </template>

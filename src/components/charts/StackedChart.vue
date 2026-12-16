@@ -444,10 +444,7 @@ const yaxis_path_ratio = computed(() => {
         @mouseleave="unhighlight"
       />
     </svg>
-    <DownloadHelper
-      :svg_id="name + workspace_store.name + channel.name"
-      :id="id"
-    />
+    <DownloadHelper :svg_id="name + workspace_store.name + channel.name" />
   </div>
 </template>
 
