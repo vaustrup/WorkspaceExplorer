@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useQuasar } from 'quasar';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import PullChart from 'src/components/charts/PullChart.vue';
 import FactorChart from 'src/components/charts/FactorChart.vue';
@@ -11,6 +12,34 @@ const props = defineProps<{
 }>();
 
 const workspace_store = useWorkspaceStore(props.id)();
+const $q = useQuasar();
+type Column = 'pulls' | 'data-mc';
+// phones show one column at a time, as part of the page
+const shown_column = ref<Column>('pulls');
+const fit_area = ref<HTMLElement>();
+// each column keeps its scroll position (down the page and sideways)
+const positions = { pulls: { x: 0, y: 0 }, 'data-mc': { x: 0, y: 0 } };
+const column_element = (column: Column) =>
+  fit_area.value?.querySelector<HTMLElement>(`.fit-column.${column}`);
+watch(shown_column, async (column: Column, previous: Column) => {
+  const top = fit_area.value?.getBoundingClientRect().top ?? 0;
+  positions[previous] = {
+    x: column_element(previous)?.scrollLeft ?? 0,
+    y: Math.max(0, header_height.value - top),
+  };
+  await nextTick();
+  const { x, y } = positions[column];
+  // measured again: the page may have become shorter and scrolled up
+  const new_top = fit_area.value?.getBoundingClientRect().top ?? 0;
+  // the page only scrolls while the toolbar sticks, i.e. inside the columns
+  if (top < header_height.value) {
+    window.scrollBy(0, new_top - header_height.value + y);
+  }
+  const element = column_element(column);
+  if (element) {
+    element.scrollLeft = x;
+  }
+});
 
 const header_height = ref(0);
 const toolbar = ref<HTMLElement>();
@@ -37,7 +66,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="fit-area">
+  <div
+    ref="fit_area"
+    class="fit-area"
+    :class="{ narrow: $q.screen.lt.sm }"
+  >
     <div
       ref="toolbar"
       class="fit-toolbar row items-center"
@@ -59,22 +92,42 @@ onBeforeUnmount(() => {
             : workspace_store.likelihood_change.toFixed(2)
         }}
       </div>
+      <q-btn-toggle
+        v-if="workspace_store.fitted && $q.screen.lt.sm"
+        v-model="shown_column"
+        :options="[
+          { label: 'Pulls', value: 'pulls' },
+          { label: 'Data/MC', value: 'data-mc' },
+        ]"
+        no-caps
+        unelevated
+        toggle-color="primary"
+      />
     </div>
     <div
       v-if="workspace_store.fitted"
       class="fit-columns"
-      :style="{
-        height: `calc(100vh - ${header_height + toolbar_height}px)`,
-      }"
+      :class="{ narrow: $q.screen.lt.sm }"
+      :style="
+        $q.screen.lt.sm
+          ? {}
+          : { height: `calc(100vh - ${header_height + toolbar_height}px)` }
+      "
     >
-      <div class="fit-column pulls">
+      <div
+        v-show="!$q.screen.lt.sm || shown_column === 'pulls'"
+        class="fit-column pulls"
+      >
         <FactorChart
           v-if="workspace_store.shown_factor_indices.length > 0"
           :id="id"
         />
         <PullChart :id="id" />
       </div>
-      <div class="fit-column data-mc">
+      <div
+        v-show="!$q.screen.lt.sm || shown_column === 'data-mc'"
+        class="fit-column data-mc"
+      >
         <StackedChart
           v-for="(channel, channel_index) in workspace_store.channels"
           :key="channel.name"
@@ -85,7 +138,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </div>
-  <div v-if="workspace_store.fitted" class="q-mt-xl">
+  <div
+    v-if="workspace_store.fitted"
+    class="q-mt-xl"
+    :class="{ 'narrow-scroll': $q.screen.lt.sm }"
+  >
     <CorrelationChart :id="id" />
   </div>
 </template>
@@ -103,6 +160,25 @@ onBeforeUnmount(() => {
 
 .pulls {
   flex: none;
+}
+
+/* phones: wide charts scroll sideways instead of widening the page (the
+fit area itself must not scroll, or the toolbar would not stick) */
+.fit-area.narrow {
+  contain: inline-size;
+}
+
+.narrow-scroll {
+  contain: inline-size;
+  overflow-x: auto;
+}
+
+/* phones: the shown column is part of the page and only scrolls sideways */
+.narrow .fit-column {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .data-mc {
