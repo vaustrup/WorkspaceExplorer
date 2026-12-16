@@ -134,7 +134,11 @@ export async function load_resource_from_HEPdata(
     return;
   }
   if (contents.workspaces.length === 0) {
-    notify_error(`"${resource.filename}" contains no workspaces.`);
+    notify_error(
+      contents.incomplete?.length
+        ? `Incomplete workspace: "${resource.filename}"`
+        : `"${resource.filename}" contains no workspaces.`
+    );
     return;
   }
   const patched = new Set(contents.patchsets.map((p) => p.workspace));

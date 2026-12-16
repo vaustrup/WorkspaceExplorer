@@ -27,6 +27,7 @@ export interface IPatchsetInfo {
 
 export interface IResourceContents {
   workspaces: { path: string }[];
+  incomplete?: { path: string }[];
   patchsets: IPatchsetInfo[];
 }
 

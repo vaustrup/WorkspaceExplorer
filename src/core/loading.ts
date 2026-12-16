@@ -93,6 +93,9 @@ export function validate_workspace(data: unknown): IWorkspace {
     );
   }
   if (!looks_like_pyhf(data)) {
+    if (Array.isArray((data as Record<string, unknown>).channels)) {
+      throw new LoadError('incomplete workspace');
+    }
     throw new LoadError(
       'it is not a pyhf workspace (it needs "channels", "observations" and "measurements")'
     );
