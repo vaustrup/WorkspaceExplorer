@@ -29,7 +29,7 @@ function unhighlight(): void {
 const correlation_threshold = 0.1;
 
 const correlated_nps = computed(() => {
-  let correlated: number[] = [];
+  const correlated = new Set<number>();
   for (
     let index1 = 0;
     index1 < workspace_store.fitresults.correlations.length - 1;
@@ -51,17 +51,11 @@ const correlated_nps = computed(() => {
       ) {
         continue;
       }
-      // we need to explicitly check whether the indices have been added to the array before
-      if (!correlated.includes(index1)) {
-        correlated.push(index1);
-      }
-      if (!correlated.includes(index2)) {
-        correlated.push(index2);
-      }
+      correlated.add(index1);
+      correlated.add(index2);
     }
   }
-  correlated.sort((a, b) => a - b);
-  return correlated;
+  return [...correlated].sort((a, b) => a - b);
 });
 
 const size = 25;

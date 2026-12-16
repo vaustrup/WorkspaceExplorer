@@ -1,3 +1,5 @@
+import type { Raw } from 'vue';
+import type { Model } from 'src/core/model';
 export interface IDOIentry {
   description: string;
   filename: string;
@@ -25,13 +27,17 @@ export interface IPatchsetInfo {
 
 export interface IResourceContents {
   workspaces: { path: string }[];
+  incomplete?: { path: string }[];
   patchsets: IPatchsetInfo[];
 }
 
 export interface IPyhfPatchset {
   metadata: { labels?: string[]; description?: string; [key: string]: unknown };
   version: string;
-  patches: { metadata: { name: string; values?: number[] }; patch: unknown[] }[];
+  patches: {
+    metadata: { name: string; values?: number[] };
+    patch: unknown[];
+  }[];
 }
 
 export interface IPatchRequest {
@@ -47,6 +53,11 @@ export interface IFitResults {
   bestfit: number[];
   uncertainty: number[];
   correlations: number[][];
+  labels: string[];
+}
+
+export interface INPs {
+  bestfit: number[];
   labels: string[];
 }
 
@@ -70,7 +81,7 @@ export interface IModifier {
 
 export interface INormSys {
   hi: number;
-  low: number;
+  lo: number;
 }
 
 export interface IHistoSys {
@@ -95,11 +106,18 @@ export interface IChannelGetters {
   stacked_data: IStackedChannel;
   normalized_stacked_data: IStackedChannel;
   stacked_data_per_bin: IStackedChannelBinwise;
-  yield_of_process: (process_name: string) => number;
+  stacked_data_per_bin_postfit: IStackedChannelBinwise;
+  yield_of_process: (process_name: string, postfit: boolean) => number;
   title: string;
   modifier_names: string[];
   modifier_types: { [key: string]: { [key: string]: string } };
+  modifier_yields: {
+    [key: string]: { [key: string]: { [key: string]: number[] } };
+  };
+  expected_yields: (postfit: boolean) => { [sample: string]: number[] };
+  fit_totals: number[];
   normfactor_names: string[];
+  number_of_bins: number;
 }
 
 export interface IChannelActions {
@@ -120,7 +138,7 @@ export interface IParameter {
   auxdata?: number[];
   name: string;
   inits?: number[];
-  bounds?: number[];
+  bounds?: number[][];
   fixed?: boolean;
   sigmas?: number[];
 }
@@ -147,6 +165,7 @@ export interface IWorkspaceState {
   fitresults: IFitResults;
   fitted: boolean;
   fitting: boolean;
+  nps: IFitResults;
   result_id: string;
   channels: (IChannelState & IChannelGetters & IChannelActions)[];
   normfactors: { [key: string]: INormFactor };
@@ -155,6 +174,9 @@ export interface IWorkspaceState {
 export interface IWorkspaceGetters {
   process_names: string[];
   modifier_names: string[];
+  normfactors: { [key: string]: INormFactor };
+  model: Raw<Model>;
+  number_of_processes: number;
 }
 
 export interface IWorkspaceActions {
@@ -185,7 +207,8 @@ export interface IStackedChannelBinwise {
   //               {name: process2, low: low2, high: high2},
   //                ...],
   //              ...
-  //   ]
+  //   ],
+  //   data: data1,
   // }
   name: string;
   content: Array<Array<IStackedProcess>>;

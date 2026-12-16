@@ -2,13 +2,13 @@
 import { computed } from 'vue';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
-import useHighlighted from 'src/composables/useHighlighted';
-import { axis_path, round_to_n_digits } from 'src/utils/plots';
+import {
+  axis_path,
+  format_with_uncertainty,
+  label_column_width,
+} from 'src/utils/plots';
 import PullChartEntry from 'src/components/charts/PullChartEntry.vue';
 import XAxisLabel from 'src/components/charts/XAxisLabel.vue';
-
-const { highlight, unhighlight, ishighlighted, highlighted_index } =
-  useHighlighted();
 
 const props = defineProps<{
   id: number;
@@ -18,24 +18,44 @@ const workspace_store = useWorkspaceStore(props.id)();
 
 const height_per_entry = 25;
 
+// normfactors and shapefactors have no prefit uncertainty and are shown in
+// the factor chart instead
 const height = computed(() => {
-  return workspace_store.fitresults.labels.length * height_per_entry + 100;
+  return workspace_store.pull_indices.length * height_per_entry + 100;
 });
 
-const sigma_width = 125;
+const sigma_width = 75;
 const two_sigma_width = 2 * sigma_width;
 const four_sigma_width = 4 * sigma_width;
-// wide enough for the longest parameter name (at most 8 pixels per character)
 const ylabel_width = computed(() =>
-  Math.max(
-    250,
-    ...workspace_store.fitresults.labels.map((label) => label.length * 8 + 10)
+  label_column_width(
+    [
+      ...workspace_store.pull_indices,
+      ...workspace_store.shown_factor_indices,
+    ].map((i) => workspace_store.nps.labels[i])
   )
 );
 const ylabel_offset = 10;
-const width = computed(
-  () => four_sigma_width + ylabel_width.value + 2 * ylabel_offset
-);
+const value_x = four_sigma_width + ylabel_offset + 15;
+const value_width = 110;
+const width = computed(() => ylabel_width.value + value_x + value_width);
+
+const centre_x = two_sigma_width + ylabel_offset;
+function to_x(np_index: number): (value: number) => number {
+  const { centre, sigma } = workspace_store.pull_scales[np_index];
+  return (value) => centre_x + ((value - centre) / sigma) * sigma_width;
+}
+function from_x(np_index: number): (x: number) => number {
+  const { centre, sigma } = workspace_store.pull_scales[np_index];
+  return (x) => centre + (sigma * (x - centre_x)) / sigma_width;
+}
+function format(
+  np_index: number
+): (value: number, uncertainty: number) => string {
+  const { centre, sigma } = workspace_store.pull_scales[np_index];
+  return (value, uncertainty) =>
+    format_with_uncertainty((value - centre) / sigma, uncertainty / sigma);
+}
 
 const number_of_ticks = 9;
 const x_ticks = [
@@ -46,7 +66,7 @@ const x_ticks = [
 const xaxis_path = axis_path(
   ylabel_offset,
   height.value - 100,
-  4 * sigma_width + ylabel_offset,
+  four_sigma_width + ylabel_offset,
   x_ticks,
   true,
   true
@@ -83,49 +103,21 @@ const xaxis_path = axis_path(
           stroke-dasharray="8"
         />
         <template
-          v-for="(np, np_index) in workspace_store.fitresults.labels"
-          :key="np"
+          v-for="(np_index, row) in workspace_store.pull_indices"
+          :key="workspace_store.nps.labels[np_index]"
         >
           <PullChartEntry
-            :y="np_index * height_per_entry + height_per_entry / 2"
-            :x_offset="two_sigma_width + ylabel_offset"
-            :sigma_width="sigma_width"
-            :np_name="np"
-            :bestfit="workspace_store.fitresults.bestfit[np_index]"
-            :uncertainty="workspace_store.fitresults.uncertainty[np_index]"
-            :isnothighlighted="!ishighlighted(np_index)"
+            :id="id"
+            :y="row * height_per_entry + height_per_entry / 2"
+            :to_x="to_x(np_index)"
+            :from_x="from_x(np_index)"
+            :x_min="centre_x - two_sigma_width"
+            :x_max="centre_x + two_sigma_width"
+            :label_width="ylabel_width"
+            :value_x="value_x"
+            :format="format(np_index)"
+            :np_index="np_index"
           />
-          <!-- transparent rectangle on top of each NP to highlight on mouseover -->
-          <rect
-            :x="-ylabel_width"
-            :y="np_index * height_per_entry"
-            :height="height_per_entry"
-            :width="width"
-            fill-opacity="0"
-            stroke-opacity="0"
-            stroke="black"
-            @mouseover="highlight(np_index)"
-            @mouseleave="unhighlight"
-            :class="{
-              ishighlighted: np_index === highlighted_index,
-            }"
-          >
-            <title>
-              {{
-                np +
-                ': ' +
-                round_to_n_digits(
-                  workspace_store.fitresults.bestfit[np_index],
-                  3
-                ) +
-                ' &#177; ' +
-                round_to_n_digits(
-                  workspace_store.fitresults.uncertainty[np_index],
-                  3
-                )
-              }}
-            </title>
-          </rect>
         </template>
         <path fill="none" stroke="black" :d="xaxis_path"></path>
         <text
@@ -144,24 +136,3 @@ const xaxis_path = axis_path(
     </svg>
   </div>
 </template>
-
-<style scoped>
-circle.isnothighlighted {
-  fill-opacity: 0.3;
-  transition: fill-opacity 0.5s ease;
-}
-
-line.isnothighlighted {
-  stroke-opacity: 0.3;
-  transition: fill-opacity 0.5s ease;
-}
-
-text.isnothighlighted {
-  fill: grey;
-  transition: fill 0.5s ease;
-}
-
-rect.ishighlighted {
-  stroke-opacity: 1;
-}
-</style>
