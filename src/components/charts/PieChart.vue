@@ -45,7 +45,7 @@ const height = computed(() => {
 </script>
 
 <template>
-  <div class="piechart">
+  <div class="piechart" :class="{ 'column items-center': legend_below }">
     <h3
       :style="
         'width: ' +

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { useQuasar } from 'quasar';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
+import TapPopup from 'src/components/TapPopup.vue';
+import useTapPopup from 'src/composables/useTapPopup';
 import {
   axis_path,
   compact_label_length,
@@ -37,53 +39,23 @@ function unhighlight(): void {
   state.highlighted_np_index2 = -999;
 }
 
-// touch screens have no hover: tapping a cell shows its correlation in a
-// pop-up, which closes on the next tap or scroll
-const popup = ref<{
-  np1_index: number;
-  np2_index: number;
-  style: Record<string, string>;
-} | null>(null);
-
-function show_popup(
+// touch screens: tapping a cell shows its correlation
+const { popup, show: show_popup } = useTapPopup(unhighlight);
+function on_cell_tap(
   event: PointerEvent,
   np1_index: number,
   np2_index: number
 ): void {
-  if (event.pointerType === 'mouse') {
-    return;
-  }
-  const { clientX: x, clientY: y } = event;
-  // on the side of the tap with more room
-  const style: Record<string, string> =
-    x > window.innerWidth / 2
-      ? { right: `${window.innerWidth - x}px` }
-      : { left: `${x}px` };
-  if (y > window.innerHeight / 2) {
-    style.bottom = `${window.innerHeight - y + 12}px`;
-  } else {
-    style.top = `${y + 12}px`;
-  }
-  close_popup();
-  highlight(np1_index, np2_index);
-  popup.value = { np1_index, np2_index, style };
-  // added after this tap has finished
-  setTimeout(() => {
-    document.addEventListener('pointerdown', close_popup, true);
-    document.addEventListener('scroll', close_popup, true);
-  });
-}
-
-function close_popup(): void {
-  document.removeEventListener('pointerdown', close_popup, true);
-  document.removeEventListener('scroll', close_popup, true);
-  if (popup.value) {
-    popup.value = null;
-    unhighlight();
+  const labels = workspace_store.fitresults.labels;
+  const shown = show_popup(event, [
+    labels[np1_index],
+    labels[np2_index],
+    `Correlation: ${get_correlation(np1_index, np2_index).toFixed(3)}`,
+  ]);
+  if (shown) {
+    highlight(np1_index, np2_index);
   }
 }
-
-onBeforeUnmount(close_popup);
 
 const correlation_threshold = 0.1;
 
@@ -195,16 +167,7 @@ const grey_unless = (highlighted: boolean) =>
 
 <template>
   <div>
-    <Teleport to="body">
-      <div v-if="popup" class="correlation-popup" :style="popup.style">
-        <div>{{ workspace_store.fitresults.labels[popup.np1_index] }}</div>
-        <div>{{ workspace_store.fitresults.labels[popup.np2_index] }}</div>
-        <div class="text-weight-bold">
-          Correlation:
-          {{ get_correlation(popup.np1_index, popup.np2_index).toFixed(3) }}
-        </div>
-      </div>
-    </Teleport>
+    <TapPopup :popup="popup" />
     <DownloadHelper
       :svg_id="'correlationchart' + workspace_store.name"
       :id="id"
@@ -246,7 +209,7 @@ const grey_unless = (highlighted: boolean) =>
                 stroke-opacity="0"
                 stroke="black"
                 @mouseover="highlight(np1_index, np2_index)"
-                @pointerup="show_popup($event, np1_index, np2_index)"
+                @pointerup="on_cell_tap($event, np1_index, np2_index)"
                 @mouseleave="unhighlight"
                 :class="{
                   ishighlighted:
@@ -387,18 +350,6 @@ rect.ishighlighted {
 
 text {
   transition: fill 0.5s ease;
-}
-
-.correlation-popup {
-  position: fixed;
-  z-index: 3000;
-  max-width: 80vw;
-  padding: 0.5em 0.75em;
-  background: white;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  overflow-wrap: anywhere;
 }
 
 /* scrolls in both directions, with the axes sticking to its edges */
