@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useQuasar } from 'quasar';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
 import useHighlighted from 'src/composables/useHighlighted';
@@ -19,20 +20,36 @@ const channel = workspace_store.channels[props.channel_index];
 
 // plotting style
 const radius = 100;
+const legend_width = 150;
+
+// phones: the legend goes below the pie
+const $q = useQuasar();
+const legend_below = computed(() => $q.screen.lt.sm);
+const width = computed(() =>
+  legend_below.value ? Math.max(2 * radius, legend_width) : 4 * radius
+);
+function legend_position(process_index: number): { x: number; y: number } {
+  return legend_below.value
+    ? { x: 0, y: 2 * radius + 20 + 25 * process_index }
+    : { x: 2 * radius + 50, y: 25 * process_index };
+}
 
 // the height of the plot should be at least the diameter of the pie chart
 // but it also has to be large enough to contain all legend entries
 const height = computed(() => {
-  return Math.max(2 * radius, 25 * workspace_store.number_of_processes);
+  const legend_height = 25 * workspace_store.number_of_processes;
+  return legend_below.value
+    ? 2 * radius + 20 + legend_height
+    : Math.max(2 * radius, legend_height);
 });
 </script>
 
 <template>
-  <div class="piechart">
+  <div class="piechart" :class="{ 'column items-center': legend_below }">
     <h3
       :style="
         'width: ' +
-        3 * radius +
+        (legend_below ? width : 3 * radius) +
         'px; overflow: hidden; white-space: nowrap; text-align: center; text-overflow: ellipsis; display: inline-block;'
       "
       :title="channel.title"
@@ -40,7 +57,7 @@ const height = computed(() => {
       {{ channel.title }}
     </h3>
     <svg
-      :width="4 * radius"
+      :width="width"
       :height="height"
       :id="'svg_piechart' + workspace_store.name + channel.name"
     >
@@ -61,8 +78,8 @@ const height = computed(() => {
         :key="process.name"
         :size="20"
         :color="workspace_store.colors[process.name]"
-        :x="2 * radius + 50"
-        :y="25 * process_index"
+        :x="legend_position(process_index).x"
+        :y="legend_position(process_index).y"
         :isnothighlighted="!ishighlighted(process_index)"
         :title="workspace_store.process_titles[process.name]"
         @mouseover="highlight(process_index)"

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { useWorkspaceStore } from 'src/stores/workspace';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { short_label } from 'src/utils/plots';
+import {
+  compact_label_length,
+  max_label_length,
+  short_label,
+} from 'src/utils/plots';
 
 const props = defineProps<{
   id: number;
@@ -14,6 +18,9 @@ const props = defineProps<{
   label_width: number;
   value_x: number;
   format: (value: number, uncertainty: number) => string;
+  row_height: number;
+  // the value goes below the name instead of right of the plot
+  compact: boolean;
 }>();
 
 const workspace_store = useWorkspaceStore(props.id)();
@@ -29,10 +36,13 @@ const uncertainty = computed(
   () => workspace_store.nps.uncertainty[props.np_index]
 );
 
-// need to watch the value in case we want to reset it
-watch(value, (new_value) => {
-  x_position.value = props.to_x(new_value);
-});
+// follows resets and changes of the axis (e.g. when the window is resized)
+watch(
+  () => props.to_x(value.value),
+  (x) => {
+    x_position.value = x;
+  }
+);
 
 const in_range = computed(() => {
   const x = props.to_x(value.value);
@@ -44,13 +54,16 @@ function clamp_x(x: number): number {
 
 const np_name = workspace_store.nps.labels[props.np_index];
 
-const is_cut = short_label(np_name) !== np_name;
+const label = computed(() =>
+  short_label(np_name, props.compact ? compact_label_length : max_label_length)
+);
+const is_cut = computed(() => label.value !== np_name);
 const scrolling = ref(false);
 const scroll_text = ref<SVGTextElement>();
 const shift = ref(0);
 const clip_id = `np-label-clip-${props.id}-${props.np_index}`;
 async function start_scroll(): Promise<void> {
-  if (!is_cut) {
+  if (!is_cut.value) {
     return;
   }
   scrolling.value = true;
@@ -63,6 +76,7 @@ function stop_scroll(): void {
 }
 const scroll_duration = computed(() => Math.abs(shift.value) / 40 / 0.7 + 0.1);
 const x_position = ref(props.to_x(value.value));
+const label_y = computed(() => (props.compact ? props.y - 8 : props.y));
 
 let dragging = false;
 let start_pointer_x = 0;
@@ -105,26 +119,26 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
     <!-- catches the hover over the whole label column -->
     <rect
       :x="-label_width"
-      :y="y - 12.5"
+      :y="y - row_height / 2"
       :width="label_width"
-      height="25"
+      :height="row_height"
       fill-opacity="0"
     />
     <text
       v-if="!scrolling"
-      :y="y"
+      :y="label_y"
       x="0"
       text-anchor="end"
       dominant-baseline="middle"
     >
       <title>{{ np_name }}</title>
-      {{ short_label(np_name) }}
+      {{ label }}
     </text>
     <template v-else>
       <clipPath :id="clip_id">
         <rect
           :x="-label_width + 2"
-          :y="y - 12.5"
+          :y="label_y - 12.5"
           :width="label_width - 4"
           height="25"
         />
@@ -132,7 +146,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
       <g :clip-path="`url(#${clip_id})`">
         <text
           ref="scroll_text"
-          :y="y"
+          :y="label_y"
           :x="-label_width + 4"
           text-anchor="start"
           dominant-baseline="middle"
@@ -148,7 +162,17 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
       </g>
     </template>
   </g>
-  <text :x="value_x" :y="y" dominant-baseline="middle" class="value">
+  <text
+    v-if="compact"
+    x="0"
+    :y="y + 9"
+    text-anchor="end"
+    dominant-baseline="middle"
+    class="value compact"
+  >
+    {{ format(value, uncertainty) }}
+  </text>
+  <text v-else :x="value_x" :y="y" dominant-baseline="middle" class="value">
     {{ format(value, uncertainty) }}
   </text>
   <circle
@@ -179,8 +203,8 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
   <rect
     v-if="in_range"
     :x="x_min"
-    :y="y - 12.5"
-    :height="25"
+    :y="y - row_height / 2"
+    :height="row_height"
     :width="x_max - x_min"
     fill-opacity="0"
     stroke-opacity="0"
@@ -196,6 +220,11 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 <style scoped>
 text.value {
   font-variant-numeric: tabular-nums;
+}
+
+text.value.compact {
+  font-size: 0.85em;
+  fill: #555;
 }
 
 /* scrolls the full name back and forth, pausing at both ends */

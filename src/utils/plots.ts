@@ -54,10 +54,14 @@ export function format_with_uncertainty(
 
 export const max_label_length = 20;
 
-export function short_label(label: string): string {
-  return label.length > max_label_length
-    ? label.slice(0, max_label_length) + '…'
-    : label;
+// shorter on narrow screens, where the plot needs the room
+export const compact_label_length = 14;
+
+export function short_label(
+  label: string,
+  max_length = max_label_length
+): string {
+  return label.length > max_length ? label.slice(0, max_length) + '…' : label;
 }
 
 let context: CanvasRenderingContext2D | null = null;
@@ -70,8 +74,28 @@ export function text_width(text: string): number {
   return context.measureText(text).width;
 }
 
-export function label_column_width(labels: string[]): number {
+// narrow screens: the value is shown below the name, rows are higher, and
+// the plot gets the width that is left
+export const compact_row_height = 40;
+const right_margin = 15;
+export function compact_plot_width(
+  total_width: number,
+  label_width: number,
+  label_offset: number
+): number {
+  return Math.max(100, total_width - label_width - label_offset - right_margin);
+}
+
+// compact: also wide enough for the value, which is shown below the name
+export function label_column_width(
+  labels: string[],
+  compact = false,
+  max_length = compact ? compact_label_length : max_label_length
+): number {
   return Math.ceil(
-    Math.max(50, ...labels.map((label) => text_width(short_label(label)))) + 12
+    Math.max(
+      compact ? 100 : 50,
+      ...labels.map((label) => text_width(short_label(label, max_length)))
+    ) + 12
   );
 }

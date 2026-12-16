@@ -73,7 +73,6 @@ async function on_example_click(): Promise<void> {
         title="To load all available workspaces from a given HEPData record, enter the corresponding INSPIRE ID. The ID can be read from the URL as 'https://www.hepdata.net/record/ins<INSPIREID>'. You can also paste the whole URL."
         :input-style="{width:'220px'}"
         hide-bottom-space
-        style="margin-right: 1em"
       />
       <q-btn
         :disabled="button_is_disabled"
@@ -91,5 +90,24 @@ async function on_example_click(): Promise<void> {
 #workspaceloader {
   padding: 2em;
   justify-content: center;
+  align-items: center;
+}
+
+#workspaceloader .row {
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em 1em;
+}
+
+/* phones: one centred column */
+@media (max-width: 599px) {
+  #workspaceloader {
+    flex-direction: column;
+    padding: 1em 0;
+  }
+
+  #workspaceloader > span {
+    margin: 0.5em !important;
+  }
 }
 </style>

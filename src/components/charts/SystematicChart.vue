@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useQuasar } from 'quasar';
+import useAvailableWidth from 'src/composables/useAvailableWidth';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
 import { linear_scale, axis_path } from 'src/utils/plots';
@@ -17,7 +19,21 @@ const workspace_store = useWorkspaceStore(props.id)();
 const channel = workspace_store.channels[props.channel_index];
 
 const bins = Array.from({ length: channel.number_of_bins }, (_, i) => i);
+
+// phones: the chart fits the screen width, with the legend below
+const $q = useQuasar();
+const compact = computed(() => $q.screen.lt.sm);
+const root = ref<HTMLElement>();
+const available_width = useAvailableWidth(root, 300);
+const right_margin = 15;
+
 const bin_width = computed(() => {
+  if (compact.value) {
+    return Math.max(
+      2,
+      (available_width.value - 100 - right_margin) / channel.number_of_bins
+    );
+  }
   const max_width = 1000;
   const min_width = 250;
   const width_per_bin = 25;
@@ -26,19 +42,31 @@ const bin_width = computed(() => {
   return total_width / channel.number_of_bins;
 });
 
-const x_ticks = [
-  ...Array(channel.number_of_bins + 1)
-    .fill(0)
-    .map((_, i) => i * bin_width.value),
-];
-const xaxis_path = axis_path(
-  100,
-  350,
-  bin_width.value * channel.number_of_bins + 100,
-  x_ticks,
-  true,
-  true
+const xaxis_path = computed(() =>
+  axis_path(
+    100,
+    350,
+    bin_width.value * channel.number_of_bins + 100,
+    Array.from(
+      { length: channel.number_of_bins + 1 },
+      (_, i) => i * bin_width.value
+    ),
+    true,
+    true
+  )
 );
+
+const width = computed(() =>
+  compact.value
+    ? 100 + bin_width.value * channel.number_of_bins + right_margin
+    : bin_width.value * channel.number_of_bins + 300
+);
+const height = computed(() => (compact.value ? 480 : 400));
+// the legend's lines: nominal, up and down variation
+const legend_x = computed(() =>
+  compact.value ? 100 : 100 + channel.number_of_bins * bin_width.value + 10
+);
+const legend_y = (row: number) => (compact.value ? 420 : 290) + 20 * row;
 
 const stacked_data = computed(() => {
   return channel.stacked_data_per_bin;
@@ -129,19 +157,19 @@ const down_variation = computed(() => {
 </script>
 
 <template>
-  <div class="column">
+  <div ref="root" class="column" :class="{ compact }">
     <h3
       :style="
         'width: ' +
-        (200 + bin_width * channel.number_of_bins) +
+        (compact ? width : 200 + bin_width * channel.number_of_bins) +
         'px; overflow: hidden; text-align: center; white-space: nowrap; text-overflow: ellipsis; display: inline-block;'
       "
     >
       {{ channel.title }}
     </h3>
     <svg
-      height="400"
-      :width="bin_width * channel.number_of_bins + 300"
+      :height="height"
+      :width="width"
       :id="
         'svg_systematicchart' +
         workspace_store.name +
@@ -206,45 +234,33 @@ const down_variation = computed(() => {
       </text>
       <YAxisLabel :x="-175" :y="50">Number of events per bin</YAxisLabel>
       <line
-        :x1="100 + channel.number_of_bins * bin_width + 10"
-        :y1="350 - 60"
-        :x2="100 + channel.number_of_bins * bin_width + 30"
-        :y2="350 - 60"
+        :x1="legend_x"
+        :y1="legend_y(0)"
+        :x2="legend_x + 20"
+        :y2="legend_y(0)"
         stroke="black"
       />
-      <text
-        :x="100 + channel.number_of_bins * bin_width + 40"
-        :y="350 - 60"
-        dominant-baseline="middle"
-      >
+      <text :x="legend_x + 30" :y="legend_y(0)" dominant-baseline="middle">
         nominal pre-fit
       </text>
       <line
-        :x1="100 + channel.number_of_bins * bin_width + 10"
-        :y1="350 - 40"
-        :x2="100 + channel.number_of_bins * bin_width + 30"
-        :y2="350 - 40"
+        :x1="legend_x"
+        :y1="legend_y(1)"
+        :x2="legend_x + 20"
+        :y2="legend_y(1)"
         stroke="blue"
       />
-      <text
-        :x="100 + channel.number_of_bins * bin_width + 40"
-        :y="350 - 40"
-        dominant-baseline="middle"
-      >
+      <text :x="legend_x + 30" :y="legend_y(1)" dominant-baseline="middle">
         +1&#963; variation
       </text>
       <line
-        :x1="100 + channel.number_of_bins * bin_width + 10"
-        :y1="350 - 20"
-        :x2="100 + channel.number_of_bins * bin_width + 30"
-        :y2="350 - 20"
+        :x1="legend_x"
+        :y1="legend_y(2)"
+        :x2="legend_x + 20"
+        :y2="legend_y(2)"
         stroke="red"
       />
-      <text
-        :x="100 + channel.number_of_bins * bin_width + 40"
-        :y="350 - 20"
-        dominant-baseline="middle"
-      >
+      <text :x="legend_x + 30" :y="legend_y(2)" dominant-baseline="middle">
         -1&#963; variation
       </text>
     </svg>
@@ -258,6 +274,13 @@ const down_variation = computed(() => {
 </template>
 
 <style scoped>
+/* takes the width it is given, so that the chart cannot widen the page */
+.compact {
+  contain: inline-size;
+  overflow-x: auto;
+  width: 100%;
+}
+
 h3 {
   font-size: 1.2em;
 }

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useQuasar } from 'quasar';
+import useAvailableWidth from 'src/composables/useAvailableWidth';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
 import useHighlighted from 'src/composables/useHighlighted';
@@ -118,7 +120,20 @@ const fit_line_path = computed(() =>
     .join('')
 );
 
+// phones: the chart fits the screen width, with the legend below
+const $q = useQuasar();
+const compact = computed(() => $q.screen.lt.sm);
+const root = ref<HTMLElement>();
+const available_width = useAvailableWidth(root, 300);
+const right_margin = 15;
+
 const bin_width = computed(() => {
+  if (compact.value) {
+    return Math.max(
+      2,
+      (available_width.value - x_offset - right_margin) / channel.number_of_bins
+    );
+  }
   const max_width = 1000;
   const min_width = 250;
   const width_per_bin = 25;
@@ -127,28 +142,56 @@ const bin_width = computed(() => {
   return total_width / channel.number_of_bins;
 });
 
-const x_ticks = [
-  ...Array(channel.number_of_bins + 1)
-    .fill(0)
-    .map((_, i) => i * bin_width.value),
-];
-const xaxis_path = axis_path(
-  y_offset,
-  total_stacked_plot_offset,
-  bin_width.value * channel.number_of_bins + 100,
-  x_ticks,
-  true,
-  true
+const x_ticks = computed(() =>
+  Array.from(
+    { length: channel.number_of_bins + 1 },
+    (_, i) => i * bin_width.value
+  )
+);
+const xaxis_path = computed(() =>
+  axis_path(
+    y_offset,
+    total_stacked_plot_offset,
+    bin_width.value * channel.number_of_bins + 100,
+    x_ticks.value,
+    true,
+    true
+  )
 );
 
-const xaxis_path_ratio = axis_path(
-  y_offset,
-  total_ratio_offset,
-  bin_width.value * channel.number_of_bins + 100,
-  x_ticks,
-  true,
-  true
+const xaxis_path_ratio = computed(() =>
+  axis_path(
+    y_offset,
+    total_ratio_offset,
+    bin_width.value * channel.number_of_bins + 100,
+    x_ticks.value,
+    true,
+    true
+  )
 );
+
+const width = computed(() =>
+  compact.value
+    ? x_offset + bin_width.value * channel.number_of_bins + right_margin
+    : bin_width.value * channel.number_of_bins + 300
+);
+// legend: data, the processes and the best-fit result, one below the other,
+// right of the plot or (phones) below it
+const legend_x = computed(() =>
+  compact.value ? x_offset : bin_width.value * channel.number_of_bins + 115
+);
+const legend_top = computed(() =>
+  compact.value
+    ? total_ratio_offset + 70
+    : 400 - workspace_store.number_of_processes * 25 - 75
+);
+const fit_legend_y = computed(
+  () =>
+    legend_top.value +
+    workspace_store.number_of_processes * 25 +
+    (compact.value ? 35 : 60)
+);
+const height = computed(() => (compact.value ? fit_legend_y.value + 20 : 500));
 
 const maximum_normalised = computed(() => {
   // returns the highest value in any of the bins divided by the next smaller power of ten
@@ -242,11 +285,11 @@ const yaxis_path_ratio = computed(() => {
 </script>
 
 <template>
-  <div class="name column">
+  <div ref="root" class="name column" :class="{ compact }">
     <h3
       :style="
         'width: ' +
-        (200 + bin_width * channel.number_of_bins) +
+        (compact ? width : 200 + bin_width * channel.number_of_bins) +
         'px; overflow: hidden; white-space: nowrap; text-align: center; text-overflow: ellipsis; display: inline-block;'
       "
       :title="channel.title"
@@ -254,8 +297,8 @@ const yaxis_path_ratio = computed(() => {
       {{ channel.title }}
     </h3>
     <svg
-      height="500"
-      :width="bin_width * channel.number_of_bins + 300"
+      :height="height"
+      :width="width"
       :id="'svg_' + name + workspace_store.name + channel.name"
     >
       <template v-for="bin in bins" :key="bin">
@@ -359,17 +402,15 @@ const yaxis_path_ratio = computed(() => {
       />
       <template v-if="fit_totals.length > 0">
         <line
-          :x1="bin_width * channel.number_of_bins + 115"
-          :x2="bin_width * channel.number_of_bins + 135"
-          :y1="400 - 25 + 10"
-          :y2="400 - 25 + 10"
+          :x1="legend_x"
+          :x2="legend_x + 20"
+          :y1="fit_legend_y"
+          :y2="fit_legend_y"
           stroke="black"
           stroke-width="2"
           stroke-dasharray="6 4"
         />
-        <text :x="bin_width * channel.number_of_bins + 140" :y="400 - 25 + 15">
-          best-fit result
-        </text>
+        <text :x="legend_x + 25" :y="fit_legend_y + 5">best-fit result</text>
       </template>
       <text x="95" y="35" dominant-baseline="middle" text-anchor="end">
         <tspan dy="-0px">x10</tspan>
@@ -388,29 +429,15 @@ const yaxis_path_ratio = computed(() => {
       <YAxisLabel :x="-185" :y="50">Number of events per bin</YAxisLabel>
       <YAxisLabel :x="-410" :y="50">Data/Pred.</YAxisLabel>
       <!-- legend, data needs a separate entry -->
-      <DataPoint
-        :x="bin_width * channel.number_of_bins + 115 + 10"
-        :nominal="400 - workspace_store.number_of_processes * 25 - 75"
-        :uncertainty="10"
-      />
-      <text
-        :x="bin_width * channel.number_of_bins + 145"
-        :y="400 - workspace_store.number_of_processes * 25 - 70"
-      >
-        data
-      </text>
+      <DataPoint :x="legend_x + 10" :nominal="legend_top" :uncertainty="10" />
+      <text :x="legend_x + 30" :y="legend_top + 5">data</text>
       <LegendEntry
         v-for="(process, process_index) in workspace_store.process_names"
         :key="process"
         :size="20"
         :color="workspace_store.colors[process]"
-        :x="bin_width * channel.number_of_bins + 115"
-        :y="
-          400 -
-          workspace_store.number_of_processes * 25 +
-          25 * process_index -
-          50
-        "
+        :x="legend_x"
+        :y="legend_top + 25 + 25 * process_index"
         :isnothighlighted="!ishighlighted(process_index)"
         :title="workspace_store.process_titles[process]"
         @mouseover="highlight(process_index)"
@@ -425,6 +452,13 @@ const yaxis_path_ratio = computed(() => {
 </template>
 
 <style scoped>
+/* takes the width it is given, so that the chart cannot widen the page */
+.compact {
+  contain: inline-size;
+  overflow-x: auto;
+  width: 100%;
+}
+
 rect.isnothighlighted,
 path.isnothighlighted {
   fill-opacity: 0.5;

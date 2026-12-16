@@ -68,7 +68,7 @@ const modifiers_to_display = computed(() => {
     >
       <q-expansion-item switch-toggle-side default-opened label="Summary">
         <div class="row justify-around">
-          <div class="col-3">
+          <div class="col-12 col-sm-4 col-md-3">
             <h3 class="list-title">Processes</h3>
             <q-list
               bordered
@@ -83,7 +83,7 @@ const modifiers_to_display = computed(() => {
               />
             </q-list>
           </div>
-          <div class="col-3">
+          <div class="col-12 col-sm-4 col-md-3">
             <h3 class="list-title">Regions</h3>
             <q-list
               bordered
@@ -98,7 +98,7 @@ const modifiers_to_display = computed(() => {
               />
             </q-list>
           </div>
-          <div class="col-3">
+          <div class="col-12 col-sm-4 col-md-3">
             <h3 class="list-title">Normalisation Factors</h3>
             <q-list
               bordered
@@ -179,14 +179,14 @@ const modifiers_to_display = computed(() => {
             />
           </div>
           <div
-            class="column"
+            class="column no-wrap"
             v-for="modifier_name in modifiers_to_display.slice(
               (current - 1) * syst_plots_per_page,
               current * syst_plots_per_page
             )"
             :key="modifier_name"
           >
-            <h3 style="text-align: center">{{ modifier_name }}</h3>
+            <h3 class="modifier-title">{{ modifier_name }}</h3>
             <HorizontalScrollArea height="550">
               <div
                 class="row"
@@ -239,5 +239,29 @@ h2 {
 
 h3 {
   font-size: 1.8em;
+}
+
+/* phones: smaller titles, so that long workspace names do not fill the screen */
+@media (max-width: 599px) {
+  h2 {
+    font-size: 1.5em;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .list-title {
+    font-size: 1.5em;
+  }
+
+  .modifier-title {
+    font-size: 1.3em;
+    line-height: 1.3;
+  }
+}
+
+/* long modifier names wrap instead of widening the page */
+.modifier-title {
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 </style>

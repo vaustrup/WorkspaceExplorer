@@ -1,7 +1,7 @@
 <template>
   <q-page
     class="column items-center justify-start"
-    style="width: 100vw; padding: 1em"
+    style="width: 100%; padding: 1em"
   >
     <q-card flat bordered style="width: 100%">
       <q-card-section>
