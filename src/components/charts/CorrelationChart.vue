@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, computed } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { useWorkspaceStore } from 'src/stores/workspace';
 import DownloadHelper from 'src/components/DownloadHelper.vue';
@@ -30,9 +30,60 @@ function highlight(index1: number, index2: number): void {
 }
 
 function unhighlight(): void {
+  if (popup.value) {
+    return;
+  }
   state.highlighted_np_index1 = -999;
   state.highlighted_np_index2 = -999;
 }
+
+// touch screens have no hover: tapping a cell shows its correlation in a
+// pop-up, which closes on the next tap or scroll
+const popup = ref<{
+  np1_index: number;
+  np2_index: number;
+  style: Record<string, string>;
+} | null>(null);
+
+function show_popup(
+  event: PointerEvent,
+  np1_index: number,
+  np2_index: number
+): void {
+  if (event.pointerType === 'mouse') {
+    return;
+  }
+  const { clientX: x, clientY: y } = event;
+  // on the side of the tap with more room
+  const style: Record<string, string> =
+    x > window.innerWidth / 2
+      ? { right: `${window.innerWidth - x}px` }
+      : { left: `${x}px` };
+  if (y > window.innerHeight / 2) {
+    style.bottom = `${window.innerHeight - y + 12}px`;
+  } else {
+    style.top = `${y + 12}px`;
+  }
+  close_popup();
+  highlight(np1_index, np2_index);
+  popup.value = { np1_index, np2_index, style };
+  // added after this tap has finished
+  setTimeout(() => {
+    document.addEventListener('pointerdown', close_popup, true);
+    document.addEventListener('scroll', close_popup, true);
+  });
+}
+
+function close_popup(): void {
+  document.removeEventListener('pointerdown', close_popup, true);
+  document.removeEventListener('scroll', close_popup, true);
+  if (popup.value) {
+    popup.value = null;
+    unhighlight();
+  }
+}
+
+onBeforeUnmount(close_popup);
 
 const correlation_threshold = 0.1;
 
@@ -88,13 +139,18 @@ const matrix_size = computed(() => n.value * size);
 const height = computed(
   () => matrix_size.value + label_size.value + 2 * label_offset
 );
-const width = computed(
-  () => height.value + 3 * label_offset + size + zlabel_size
-);
+// space between the matrix and the colour scale
+const zaxis_gap = 40;
 // left edge of the colour scale
 const zaxis_x = computed(
-  () => label_size.value + label_offset * 3 + matrix_size.value
+  () => label_size.value + label_offset + matrix_size.value + zaxis_gap
 );
+const width = computed(
+  () => zaxis_x.value + size + 2 * label_offset + zlabel_size
+);
+// the colour scale's sticky strip starts halfway into the gap and covers
+// the column names below it
+const zstrip_x = computed(() => zaxis_x.value - zaxis_gap / 2);
 
 function get_correlation(np1_index: number, np2_index: number): number {
   return workspace_store.fitresults.correlations[np1_index][np2_index];
@@ -139,6 +195,16 @@ const grey_unless = (highlighted: boolean) =>
 
 <template>
   <div>
+    <Teleport to="body">
+      <div v-if="popup" class="correlation-popup" :style="popup.style">
+        <div>{{ workspace_store.fitresults.labels[popup.np1_index] }}</div>
+        <div>{{ workspace_store.fitresults.labels[popup.np2_index] }}</div>
+        <div class="text-weight-bold">
+          Correlation:
+          {{ get_correlation(popup.np1_index, popup.np2_index).toFixed(3) }}
+        </div>
+      </div>
+    </Teleport>
     <DownloadHelper
       :svg_id="'correlationchart' + workspace_store.name"
       :id="id"
@@ -180,6 +246,7 @@ const grey_unless = (highlighted: boolean) =>
                 stroke-opacity="0"
                 stroke="black"
                 @mouseover="highlight(np1_index, np2_index)"
+                @pointerup="show_popup($event, np1_index, np2_index)"
                 @mouseleave="unhighlight"
                 :class="{
                   ishighlighted:
@@ -278,13 +345,11 @@ const grey_unless = (highlighted: boolean) =>
         </svg>
         <svg
           class="sticky-right"
-          :width="width - zaxis_x"
-          :height="matrix_size + 2 * label_offset"
-          :viewBox="`${zaxis_x} 0 ${width - zaxis_x} ${
-            matrix_size + 2 * label_offset
-          }`"
+          :width="width - zstrip_x"
+          :height="height"
+          :viewBox="`${zstrip_x} 0 ${width - zstrip_x} ${height}`"
         >
-          <rect :x="zaxis_x" width="100%" height="100%" fill="white" />
+          <rect :x="zstrip_x" width="100%" height="100%" fill="white" />
           <use :href="'#' + part_id('zaxis')" />
         </svg>
         <svg
@@ -324,6 +389,18 @@ text {
   transition: fill 0.5s ease;
 }
 
+.correlation-popup {
+  position: fixed;
+  z-index: 3000;
+  max-width: 80vw;
+  padding: 0.5em 0.75em;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  overflow-wrap: anywhere;
+}
+
 /* scrolls in both directions, with the axes sticking to its edges */
 .correlation-scroll {
   overflow: auto;
@@ -353,7 +430,8 @@ text {
   right: 0;
   align-self: start;
   justify-self: end;
-  z-index: 1;
+  /* above the column names */
+  z-index: 2;
 }
 
 .sticky-bottom {
